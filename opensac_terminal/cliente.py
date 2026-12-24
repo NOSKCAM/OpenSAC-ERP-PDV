@@ -233,6 +233,16 @@ class ClienteApi:
         return self._baixar(f"/api/vendas/html?id={int(venda_id)}")
 
     # ---- boleto bancário ----
+    # ---------- cópia do banco neste terminal ----------
+    def copia_autorizar(self, nome: str) -> dict:
+        return self._chamar("/api/copia/autorizar", "POST", {"nome": nome})
+
+    def copia_terminais(self) -> list[dict]:
+        return self._chamar("/api/copia/terminais")
+
+    def copia_cancelar(self, terminal_id: int) -> None:
+        self._chamar("/api/copia/cancelar", "POST", {"id": terminal_id})
+
     # ---------- Tecnobyte ao vivo ----------
     def tecnobyte(self, contar: bool = False) -> dict:
         """contar: também quantos registros só existem no OpenSAC (para avisar antes de ligar a mão dupla)."""

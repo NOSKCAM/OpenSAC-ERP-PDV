@@ -27,7 +27,7 @@ AVISO_SO_CONSULTA = "Com o Tecnobyte ao vivo ligado, o app só consulta: faça e
 # o que continua no banco do OpenSAC mesmo com a ponte ligada; o resto das consultas do app vai para a cópia do Tecnobyte
 _DAQUI = ("/api/caixa/", "/api/preferencias", "/api/configuracoes", "/api/impressoras", "/api/notificacoes", "/api/backup",
           "/api/acesso", "/api/usuarios", "/api/atualizacao", "/api/remoto", "/api/auditoria", "/api/tecnobyte", "/api/diagnostico",
-          "/api/empresa", "/api/logout", "/api/trocar-senha", "/api/sair-todos", "/api/tef", "/api/vendas/rascunhos")
+          "/api/empresa", "/api/logout", "/api/trocar-senha", "/api/sair-todos", "/api/tef", "/api/vendas/rascunhos", "/api/copia")
 _PODE_ENVIAR = ("/api/caixa/", "/api/preferencias", "/api/configuracoes", "/api/impressoras", "/api/notificacoes", "/api/backup",
                 "/api/acesso", "/api/usuarios", "/api/remoto", "/api/tecnobyte", "/api/empresa", "/api/logout", "/api/trocar-senha",
                 "/api/sair-todos", "/api/imprimir", "/api/avulsos")

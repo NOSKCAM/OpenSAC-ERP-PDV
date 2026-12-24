@@ -5,6 +5,7 @@ de navegação, venda em três faixas), com visual leve: fundo claro, cartões b
 Todos os ícones são desenhados em código; nada é copiado de outro programa.
 tkinter vem com o Python e é leve, bom para máquinas fracas. A senha nunca é salva.
 """
+import gc
 import os
 import tempfile
 import tkinter as tk
@@ -31,6 +32,7 @@ from opensac_terminal.telas.bancario import (
 )
 from opensac_terminal.telas.bandeiras import JanelaBandeiras
 from opensac_terminal.telas.base import (
+    ARQ_CONFIG,
     ARQ_FUNDO_MENU,
     COR,
     Icone,
@@ -93,6 +95,8 @@ from opensac_terminal.telas.relatorios import JanelaRelatorios
 from opensac_terminal.telas.suporte import JanelaSuporte
 from opensac_terminal.telas.tabela import JanelaTabela  # noqa: F401
 from opensac_terminal.telas.tabelas import JanelaTabelasPreco
+from opensac_terminal.telas.copia import TITULO as TITULO_COPIA
+from opensac_terminal.telas.copia import JanelaCopia, texto_do_resultado
 from opensac_terminal.telas.tecnobyte import JanelaTecnobyte
 from opensac_terminal.telas.tela_solucionador import JanelaSolucionador  # noqa: F401
 from opensac_terminal.telas.usuarios import JanelaUsuarios
@@ -137,6 +141,10 @@ class App(tk.Tk):
         self.bind_all("<Control-Alt-g>", lambda _e: self.imprimir_bobina(so_gaveta=True) if self.api else None)  # como no original
         self.usuario = ""
         self.papel = ""
+        from opensac_terminal.copia import CopiaLocal
+        self.copia = CopiaLocal(ARQ_CONFIG.parent / ".opensac_copia")  # a última cópia do banco neste terminal (desligada por padrão)
+        self._vigiando = self._perguntando_copia = self._servidor_fora = False
+        self.vigiar_copia()
         erros.instalar(lambda t, e, tb: self.after(0, self.mostrar_erro, t, e, tb))
         self._montar_login()
 
@@ -197,6 +205,9 @@ class App(tk.Tk):
         self.botao_entrar.grid(row=8, columnspan=2, sticky="ew", pady=(6, 0))
         ttk.Button(cartao, text="Problemas para conectar?", style="Barra.TButton",
                    command=self.solucionar_conexao).grid(row=9, columnspan=2, pady=(10, 0))
+        self.botao_copia = ttk.Button(cartao, text="", command=self.usar_copia)
+        self.botao_copia.grid(row=10, columnspan=2, sticky="ew", pady=(10, 0))
+        self.botao_copia.grid_remove()
         self.bind("<Return>", self._enter)
         self._alternar_servidor()
         if not cfg.get("ja_entrou"):  # 1ª vez neste computador: diz o usuário e a senha de fábrica
@@ -220,6 +231,10 @@ class App(tk.Tk):
             for w in self.campos_acesso:
                 w.grid()
             self.rotulo_conexao.grid_remove()
+            self.botao_copia.grid_remove()
+            if self.copia.url:
+                self.rotulo_erro.config(text=f"Última cópia do banco: {self.copia.de}. O servidor está desligado; o que for feito aqui entra "
+                                        "nele quando ele voltar.")
             self.botao_entrar.config(text="Entrar")
             if self.focus_get() is None or self.focus_get() is self or self.focus_get() is self.botao_entrar:
                 self.campos_acesso[3 if self.var_login.get() else 1].focus_set()
@@ -234,12 +249,17 @@ class App(tk.Tk):
         self.rotulo_conexao.config(text=texto, foreground=COR["acento_escuro"])
         self.rotulo_conexao.grid()
         self.botao_entrar.config(text="Conectar")
+        if self.copia.pronta:
+            self.botao_copia.config(text=f"Usar a última cópia ({self.copia.de})")
+            self.botao_copia.grid()
         self._tentar_de_novo = self.after(5000, self._buscar_empresa)
 
     ENDERECO_LOCAL = "http://127.0.0.1:8080"
 
     def _endereco(self) -> str:
-        """No computador do servidor o endereço é o próprio computador; nos outros, o digitado."""
+        """No computador do servidor o endereço é o próprio computador; nos outros, o digitado (ou a última cópia, se aberta)."""
+        if self.copia.url:
+            return self.copia.url
         if self.modo == "servidor":
             return self.ENDERECO_LOCAL
         endereco = self.var_servidor.get().strip()
@@ -298,6 +318,70 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
 
+    # ---------- última cópia do banco (servidor desligado) ----------
+    def vigiar_copia(self) -> None:
+        """Ligada: atualiza a cópia e entrega o que foi feito nela, sozinha, enquanto o programa está aberto."""
+        if self._vigiando or not self.copia.ativa:
+            return
+        self._vigiando = True
+        self.copia.vigiar()
+        self.after(2000, self._avisos_copia)
+
+    def _avisos_copia(self) -> None:
+        import queue
+        try:
+            texto = texto_do_resultado(self.copia.avisos.get_nowait())
+            if texto:
+                messagebox.showinfo("O servidor voltou", texto, parent=self)
+        except queue.Empty:
+            pass
+        if self.winfo_exists():
+            self.after(2000, self._avisos_copia)
+
+    def usar_copia(self) -> bool:
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            self.copia.abrir()
+        except Exception as e:  # noqa: BLE001 - disco cheio, arquivo preso...: a tela de entrada continua aberta
+            messagebox.showerror(TITULO_COPIA, f"Não consegui abrir a cópia: {e}", parent=self)
+            return False
+        finally:
+            self.config(cursor="")
+        gc.disable()
+        self._faxina()
+        self.campo_servidor.config(state="disabled")
+        self._buscar_empresa()
+        return True
+
+    def _faxina(self, volta: int = 0) -> None:
+        """Na cópia, o servidor roda dentro deste programa. A limpeza de memória do Python mexe em peças da tela: se acontecesse na
+        parte do servidor enquanto a tela espera a resposta dele, os dois se esperariam para sempre. Então ela roda só aqui."""
+        if not self.copia.url:
+            gc.enable()
+            return
+        gc.collect(1 if volta % 12 else 2)
+        self.after(5000, self._faxina, volta + 1)
+
+    def _servidor_caiu(self) -> None:
+        """Estava no servidor e ele desligou: oferece a última cópia (uma vez a cada queda)."""
+        if self._perguntando_copia or not self._servidor_fora or not self.copia.pronta or self.copia.url or self.api is None:
+            return
+        self._perguntando_copia = True
+        if messagebox.askyesno("Servidor desligado", f"O servidor não responde.\n\nContinuar na última cópia do banco ({self.copia.de})? É preciso entrar de novo. "
+                               "O que ainda não foi concluído nas telas abertas se perde.", parent=self) and self._telas_deixam_sair():
+            self.trocar_usuario()
+            self.usar_copia()
+
+    def _servidor_voltou(self) -> None:
+        if self._perguntando_copia or not self.copia.url or self.api is None:
+            return
+        self._perguntando_copia = True
+        n = self.copia.esperando()
+        if messagebox.askyesno("O servidor voltou", "O servidor está ligado de novo.\n\nVoltar para ele agora?"
+                               + (f" O que foi feito na cópia ({n}) entra nele." if n else "") + " É preciso entrar de novo.", parent=self) and self._telas_deixam_sair():
+            self.trocar_usuario()
+
     def solucionar_conexao(self):
         JanelaSolucionador(self, so_conexao=True, endereco=self._endereco())
 
@@ -339,7 +423,7 @@ class App(tk.Tk):
 
     def _receber_impressoes(self):
         """Impressões pedidas pelo celular para as impressoras deste computador (Configurações locais > Geral)."""
-        if not opcao("receber_impressoes") or not getattr(self.api, "token", None):
+        if self.copia.url or not opcao("receber_impressoes") or not getattr(self.api, "token", None):
             return
         from opensac_terminal.impressao_celular import Recebedor
         self.recebedor = Recebedor(self.api.base_url, self.api.token)
@@ -347,7 +431,7 @@ class App(tk.Tk):
 
     def _atender_remoto(self):
         """Acesso remoto pedido pelo administrador no celular (Configurações locais > Geral para desligar)."""
-        if not opcao("aceitar_remoto") or not getattr(self.api, "token", None):
+        if self.copia.url or not opcao("aceitar_remoto") or not getattr(self.api, "token", None):
             return
         from opensac_terminal.remoto import Atendente
         self.atendente_remoto = Atendente(self.api.base_url, self.api.token, registrar=not opcao("receber_impressoes"))
@@ -455,7 +539,7 @@ class App(tk.Tk):
 
     def lembrar_backup(self, perguntar=None) -> bool | None:
         """Passou 24 h sem backup: pergunta (só a quem pode fazer). Repete a cada hora enquanto não fizer."""
-        if self.papel != "admin" or not hasattr(self, "api") or not ler_config().get("aviso_backup", True):
+        if self.copia.url or self.papel != "admin" or not hasattr(self, "api") or not ler_config().get("aviso_backup", True):
             return None  # Configurações locais > Geral: "Exibir aviso de backup desatualizado"
         self.after(3_600_000, self.lembrar_backup)
         try:
@@ -472,6 +556,8 @@ class App(tk.Tk):
     def neste_servidor(self) -> bool:
         """Este computador é o que guarda os dados? (instalado como servidor, ou ligado no próprio endereço)"""
         from urllib.parse import urlparse
+        if self.copia.url:
+            return False
         return self.modo == "servidor" or urlparse(self.api.base_url).hostname in ("127.0.0.1", "localhost", "::1")
 
     def fazer_backup(self, janela=None) -> bool:
@@ -565,6 +651,7 @@ class App(tk.Tk):
                 ("Ramo da loja", lambda: self.tela(JanelaRamo)),
                 ("Primeiros passos (dados da loja)", lambda: self.tela(JanelaPrimeirosPassos)),
                 ("Tecnobyte ao vivo", lambda: self.tela(JanelaTecnobyte)),
+                (TITULO_COPIA, lambda: self.tela(JanelaCopia)),
                 None,
                 ("Calculadora (F12)", lambda: self.tela(JanelaCalculadora)),
                 ("Abrir gaveta (Ctrl+Alt+G)", lambda: self.imprimir_bobina(so_gaveta=True)),
@@ -693,6 +780,10 @@ class App(tk.Tk):
             return
         from datetime import datetime
         self.rotulo_topo.config(text=f"{self.usuario}  |  {self._computador}  |  {datetime.now():%d/%m/%Y %H:%M:%S}")
+        if self.copia.url:
+            n = self.copia.esperando()
+            self.rotulo_conexao.config(text=f"● Última cópia: {self.copia.de}" + (f"  ({n} para entrar no servidor)" if n else ""), foreground=COR["ambar"])
+            return
         self.rotulo_conexao.config(text="● Conectado" if self._online else "● Sem conexão com o servidor",
                                    foreground=COR["destaque"] if self._online else "#f87171")
 
@@ -704,14 +795,27 @@ class App(tk.Tk):
         api = self.api
 
         def perguntar():
+            if self.copia.url:
+                self._online = self.copia.servidor_ligado()
+                return
             try:
                 api.eu()
                 self._online = True
             except Exception:  # noqa: BLE001 - qualquer falha de rede conta como "sem conexão"
                 self._online = False
+                self._servidor_fora = self.copia.pronta and not self.copia.servidor_ligado()  # (sessão vencida não é servidor desligado)
         threading.Thread(target=perguntar, daemon=True).start()
-        self.after(5_000, self._atualizar_topo)
+        self.after(5_000, self._olhar_servidor)
         self.after(60_000, self._verificar_conexao)
+
+    def _olhar_servidor(self) -> None:
+        self._atualizar_topo()
+        if bool(self.copia.url) != self._online:  # no servidor e ligado, ou na cópia e desligado: tudo como estava
+            self._perguntando_copia = False
+        elif self._online:
+            self._servidor_voltou()
+        else:
+            self._servidor_caiu()
 
     def _texto_ultimo_backup(self) -> str:
         """“Último backup: …” na barra de baixo (só quem cuida do backup consegue ver; os outros não veem nada)."""
@@ -1151,6 +1255,8 @@ class App(tk.Tk):
         for filho in self.winfo_children():
             filho.destroy()
         self.config(menu=tk.Menu(self))
+        self.copia.fechar()  # estava na última cópia: a entrada procura o servidor primeiro
+        self._perguntando_copia = False
         self._montar_login()
 
     def sair_de_todos(self):
@@ -1188,7 +1294,7 @@ class App(tk.Tk):
     def sair(self):
         if self.api and not self._telas_deixam_sair():
             return
-        if self.api and (getattr(self, "configs", None) or {}).get("backup_sugerir_ao_sair") == "1":
+        if self.api and not self.copia.url and (getattr(self, "configs", None) or {}).get("backup_sugerir_ao_sair") == "1":
             if messagebox.askyesno("Backup", "Quer fazer uma cópia de segurança (backup) antes de sair?\n"
                                    + ("O programa de backup vai abrir." if self.neste_servidor() else "O servidor faz a cópia agora.")):
                 self.fazer_backup()
@@ -1196,6 +1302,8 @@ class App(tk.Tk):
             self.recebedor.parar.set()
         if self.api:
             self.api.sair()
+        self.copia.parar.set()
+        self.copia.fechar()
         self.destroy()
 
 
@@ -1237,6 +1345,11 @@ def main(argv: list[str] | None = None) -> None:
         _programa_separado(app, args.abrir)
     app.protocol("WM_DELETE_WINDOW", app.sair)
     app.mainloop()
+    if app.copia.ativa and app.modo != "servidor":  # a janela já fechou: leva a última venda para a cópia antes de encerrar
+        import contextlib
+        with contextlib.suppress(Exception):
+            if app.copia.servidor_ligado():
+                app.copia.atualizar()
 
 
 if __name__ == "__main__":

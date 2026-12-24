@@ -59,6 +59,8 @@ def proximo_codigo_cliente(con) -> int | None:
     """Configurações gerais > Geral > Autocodificação de clientes: próximo código dentro da faixa mínimo–máximo
     (None = sem faixa, vale o próximo número livre). Faixa cheia não deixa cadastrar."""
     from opensac_core import configuracao
+    if hasattr(con, "proxima_pessoa"):  # na cópia do terminal o código é provisório: o da faixa sai quando entrar no servidor
+        return None
     minimo = int(float(configuracao.obter(con, "cliente_codigo_min") or 0))
     maximo = int(float(configuracao.obter(con, "cliente_codigo_max") or 0))
     if minimo <= 0 and maximo <= 0:
@@ -171,6 +173,11 @@ def _conferir_tamanhos(con, tabela: str, dados: dict) -> None:
     configuracao.conferir_cadastro(con, "produto" if tabela == "produtos" else "pessoa", dados)
 
 
+def _proxima_pessoa(con) -> int:
+    propria = getattr(con, "proxima_pessoa", None)  # na cópia do terminal, a faixa de números dela
+    return propria() if propria else con.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM pessoas").fetchone()[0]
+
+
 def criar(con, tabela: str, dados: dict) -> int:
     dados = _limpar(tabela, dados, parcial=False)
     _conferir_tamanhos(con, tabela, dados)
@@ -193,7 +200,7 @@ def criar(con, tabela: str, dados: dict) -> int:
     _validar_unicos(con, tabela, dados)
     if tabela != "produtos" and "id" not in dados and getattr(con, "mesmo_numero", False):  # ligado ao Tecnobyte: o código é o da pessoa
         ja = dados.get("documento") and con.execute("SELECT id FROM pessoas WHERE documento = ?", (dados["documento"],)).fetchone()
-        codigo = numero_do_papel(con, tabela, ja[0] if ja else con.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM pessoas").fetchone()[0])
+        codigo = numero_do_papel(con, tabela, ja[0] if ja else _proxima_pessoa(con))
         if codigo is not None:
             dados["id"] = codigo
     colunas = list(dados)

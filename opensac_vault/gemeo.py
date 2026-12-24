@@ -12,8 +12,8 @@ from pathlib import Path
 from opensac_vault import so_daqui
 
 LEVAR = ("acesso_horarios", "acesso_liberacoes", "auditoria", "boletos", "caixa_movimentos", "caixa_tecnobyte", "caixas", "campos_extras",
-         "cobrancas_bancarias", "codigos", "embalagens", "fila_impressao", "impressoras_remotas", "inscricoes_push", "itens_lista",
-         "layouts_impressao", "listas", "pagamentos_enviados", "pagamentos_tef", "pedidos_ramo", "terminais_pos", "usuarios", "valores_extras",
+         "cobrancas_bancarias", "codigos", "copia_completados", "copia_numeros", "copia_recebidas", "embalagens", "fila_impressao", "impressoras_remotas", "inscricoes_push", "itens_lista",
+         "layouts_impressao", "listas", "pagamentos_enviados", "pagamentos_tef", "pedidos_ramo", "terminais_copia", "terminais_pos", "usuarios", "valores_extras",
          "vendas_esperando", "vendas_importadas", "vendas_rascunho", "vendedores_externos", "vendedores_externos_clientes", "vinculos_fornecedor")
 # coluna -> tabela a que ela se refere (só as que mudam de número)
 _LIGA = {"venda_id": "vendas", "convertido_em": "vendas", "titulo_id": "titulos", "compra_id": "compras", "produto_id": "produtos", "cliente_id": "clientes",

@@ -9,6 +9,7 @@
 - Com --cert e --key o servidor fala HTTPS (TLS 1.3).
 """
 import argparse
+import base64
 import contextlib
 import json
 import os
@@ -26,6 +27,7 @@ from opensac_core import (
     acesso,
     backup,
     configuracao,
+    copia_terminal,
     logo,
     notificacoes,
     primeiros_passos,
@@ -81,6 +83,7 @@ MAX_CORPO_LOGO = 2 * 1024 * 1024  # só a rota da logo (exige permissão de conf
 MAX_CORPO_ARQUIVO = 4 * 1024 * 1024  # nota fiscal (XML) ou lista de mercadoria importada nas compras
 MAIORES = {"/api/empresa/logo": MAX_CORPO_LOGO, "/api/compras/importar/ler": MAX_CORPO_ARQUIVO,
            "/api/compras/importar/gravar": MAX_CORPO_ARQUIVO, "/api/importar-texto": MAX_CORPO_ARQUIVO}
+MAX_CORPO_COPIA = 64 * 1024 * 1024  # só terminal autorizado: uma compra ou inventário enorme feito com o servidor desligado
 TEMPO_LIMITE_CONEXAO_S = 15      # corta conexões lentas (ataque slowloris)
 
 class Sessao:
@@ -111,6 +114,9 @@ class Estado:
         self._origens: tuple[float, set[str]] = (0.0, set())
         self._acesso: dict[str, tuple[float, dict]] = {}
         self.ponte = tecnobyte.Ponte(caminho_banco)  # Tecnobyte ao vivo (desligado por padrão)
+        self.fabrica = sqlite3.Connection
+        self.trava_copia: threading.Lock | None = None  # ligada: este servidor atende um terminal na última cópia do banco
+        self.copia_de: str | None = None
 
     def origens_pwa(self) -> set[str]:
         """Endereços do app de celular hospedado fora (Configurações globais > pwa_origens), relidos a cada 30 s."""
@@ -346,7 +352,6 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
         def _autorizacao_de_outro(self, sessao: Sessao, permissao: str | None) -> Sessao | None:
             """“Autorização requerida”, como no original: outro usuário digita login e senha e libera só este pedido.
             Vale só para esta requisição (nada fica guardado) e vai para a auditoria com os dois nomes."""
-            import base64
             try:
                 dados = json.loads(base64.b64decode(self.headers["X-Autorizacao"], validate=True))
                 login, senha = str(dados["login"])[:100], str(dados["senha"])[:200]
@@ -409,6 +414,7 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                     self._responder(200, {"login": sessao.login, "papel": sessao.papel, "permissoes": permissoes,
                                           "tecnobyte": ponte and {**ponte, "arquivo": None, "pronta": bool(ponte["arquivo"])},
                                           "mao_dupla": estado.mao_dupla(),
+                                          "copia_de": estado.copia_de,
                                           "desconto_max": sessao.desconto_max, "vendedor_id": estado.vendedor_do_login(sessao.login),
                                           "hora": datetime.now().isoformat(timespec="seconds"),  # para conferir o relógio
                                           "canal": sessao.canal,
@@ -438,6 +444,71 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 return self._responder_arquivo(rotas.Arquivo(png, "logo.png", "image/png"))
             if metodo == "POST" and caminho == "/api/login":
                 return self._login()
+            if metodo == "POST" and caminho in ("/api/copia/baixar", "/api/copia/receber"):
+                return self._copia_do_terminal(caminho)
+            if estado.trava_copia and not copia_terminal.pode_na_copia(metodo, caminho):
+                return self._responder(403, {"erro": copia_terminal.AVISO_NAO})
+            if estado.trava_copia and metodo == "POST":
+                with estado.trava_copia:  # uma gravação por vez: cada uma vira uma operação para mandar ao servidor
+                    return self._atender_rota(metodo, caminho, consulta)
+            self._atender_rota(metodo, caminho, consulta)
+
+        def _copia_do_terminal(self, caminho: str) -> None:
+            """Terminal autorizado (Ferramentas > Trabalhar com o servidor desligado): leva a cópia do banco e entrega o que foi feito nela."""
+            if estado.trava_copia or estado.bloqueado_ip(self._origem()):
+                return self._responder(429, {"erro": "aguarde alguns minutos"})
+            with contextlib.closing(conectar(estado.caminho_banco)) as con:
+                terminal = copia_terminal.conferir(con, self.headers.get("X-OpenSAC-Terminal", ""))
+            if terminal is None:
+                estado.registrar_falha("@" + self._origem())
+                return self._responder(401, {"erro": "este terminal não está autorizado a ter a cópia do banco"})
+            corpo = self._ler_json(MAX_CORPO_COPIA)
+            if corpo is None:
+                return
+            if caminho == "/api/copia/receber":
+                return self._receber_operacao(terminal, corpo)
+            if corpo.get("marca") == copia_terminal.marca(estado.caminho_banco):
+                return self._responder(200, {"igual": True})
+            with contextlib.closing(conectar(estado.caminho_banco)) as con:
+                con.execute("UPDATE terminais_copia SET copia_em = ? WHERE id = ?", (datetime.now().isoformat(timespec="seconds"), terminal["id"]))
+                con.commit()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self._cabecalhos_seguranca()
+            self.end_headers()
+            self.close_connection = True
+            try:
+                copia_terminal.transmitir(estado.caminho_banco, base64.b64decode(corpo.get("resumos") or ""), self.wfile.write)
+            except OSError:
+                return  # o terminal foi desligado no meio: na próxima vez ele pede de novo
+
+        def _receber_operacao(self, terminal: dict, corpo: dict) -> None:
+            dupla = tecnobyte.mao_dupla(estado.caminho_banco)
+            if dupla and not dupla["pronta"]:
+                return self._responder(503, {"erro": "o servidor ainda está preparando a ligação com o Tecnobyte", "aguarde": True})
+            try:
+                grupo, forcar = corpo["operacao"], bool(corpo.get("forcar"))
+                do_servidor: dict = {}
+                fazer = lambda c: copia_terminal.aplicar(c, grupo, terminal, forcar, do_servidor)  # noqa: E731
+                if dupla:
+                    resposta = estado.ponte.gravar(dupla["op"], fazer)
+                else:
+                    with contextlib.closing(conectar(estado.caminho_banco)) as con:
+                        resposta = fazer(con)
+                with contextlib.closing(conectar(estado.caminho_banco)) as con, contextlib.suppress(ErroNegocio, KeyError):
+                    copia_terminal.lembrar(con, grupo, do_servidor)
+                self._auditar(str(grupo.get("login") or "?")[:100], "feito-com-servidor-desligado",
+                              f"{terminal['nome']}, {str(grupo.get('quando'))[:19]}: {str(grupo.get('resumo'))[:200]}")
+                self._responder(200, resposta)
+            except (tecnobyte.SemLigacao, ErroNegocio, KeyError, ValueError, TypeError, AttributeError, sqlite3.Error) as e:
+                if isinstance(e, tecnobyte.SemLigacao) or isinstance(e, sqlite3.OperationalError) and "locked" in str(e):
+                    return self._responder(503, {"erro": str(e), "aguarde": True})
+                self._responder(409, {"erro": str(e) if isinstance(e, ErroNegocio) else f"operação mal formada: {type(e).__name__}: {e}"[:300]})
+            finally:
+                rotas.MUDANCAS[0] += 1
+
+        def _atender_rota(self, metodo: str, caminho: str, consulta: str) -> None:
             entrada = rotas.ROTAS.get((metodo, caminho))
             if entrada is None:
                 if self._autorizar(None):  # rota desconhecida: exige login antes de dizer qualquer coisa
@@ -477,8 +548,10 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
             if dupla and not dupla["pronta"]:
                 return self._responder(503, {"erro": "Preparando a mão dupla com o Tecnobyte: por enquanto só dá para consultar. "
                                                      + (dupla["erro"] or dupla["progresso"] or "Aguarde alguns minutos.")})
-            principal = conectar(estado.caminho_banco)
+            principal = conectar(estado.caminho_banco, estado.fabrica)
             con = principal
+            if estado.trava_copia and metodo == "POST":
+                copia_terminal.esquecer_soltas(con)
             if copia is not None and caminho != "/api/imprimir":  # consulta: a rota inteira enxerga só a cópia
                 con, do_estado = copia, rotas.estado_da_copia(estado, ponte["arquivo"])
             if metodo == "POST":
@@ -491,10 +564,13 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                     resposta = estado.ponte.gravar(dupla["op"], fazer, espera=venda, origem_id=corpo.get("origem_id") if venda else None)
                 else:
                     resposta = fazer(con)
+                if estado.trava_copia and metodo == "POST":
+                    con.commit()
+                    copia_terminal.fechar_operacao(con, sessao.login, caminho)
                 if isinstance(resposta, rotas.Arquivo):
                     return self._responder_arquivo(resposta)
                 self._responder(*resposta)
-                if metodo == "POST" and resposta[0] < 300:  # avisos no celular (em outra linha: não atrasa a resposta)
+                if metodo == "POST" and not estado.trava_copia and resposta[0] < 300:  # avisos no celular (em outra linha: não atrasa a resposta)
                     notificacoes.depois_da_rota(con, caminho, corpo, resposta[1], sessao.login)
             except sqlite3.IntegrityError:
                 con.rollback()
@@ -511,6 +587,8 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                     self._auditar(sessao.login, "erro-interno", f"{metodo} {caminho}: {type(e).__name__}: {e}"[:500])
                 self._responder(500, {"erro": "erro interno no servidor (registrado na auditoria)"})
             finally:
+                if estado.trava_copia and metodo == "POST":  # deu erro depois de já ter gravado uma parte: ela também vai
+                    copia_terminal.fechar_operacao(principal, sessao.login, caminho)
                 principal.close()
                 if copia is not None:
                     copia.close()

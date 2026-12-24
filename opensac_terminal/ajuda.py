@@ -1077,6 +1077,25 @@ TOPICOS = [
                        "voltar. Alterar cadastros, contas e estoque só com ele ligado.",
                        "Vendas esperando: mostra as que ainda não entraram. Se o Tecnobyte recusar uma, aparece o motivo; corrija e clique em Mandar de novo, ou Descartar.",
                        "Desligar: o OpenSAC fica com os dados de agora e cada programa segue sozinho."])]},
+    {"id": "copia", "cat": "Configurações", "titulo": "Trabalhar com o servidor desligado (última cópia do banco)",
+     "chaves": "servidor desligado offline sem servidor copia banco terminal sincronizar outro computador casa escritorio ultima copia conferir",
+     "blocos": [("p", "Para quem usa dois computadores: o servidor fica onde se vende, e o terminal, em outro computador, continua abrindo a loja com o "
+                      "servidor desligado. Vem desligado."),
+                ("l", ["Ligar: no terminal, entre com o administrador, abra Ferramentas > Trabalhar com o servidor desligado, marque Ligar e Salvar.",
+                       "A primeira cópia traz o banco inteiro. Depois vem só o que mudou, a cada tantos minutos e ao fechar o programa. A cópia só "
+                       "atualiza com o OpenSAC aberto neste terminal e o servidor ligado.",
+                       "Servidor desligado: na tela de entrada aparece “Usar a última cópia”, com o dia e a hora dela. O usuário e a senha são os mesmos.",
+                       "Na cópia dá para consultar, vender, cadastrar, receber contas e mudar configurações. Usuários, senhas, backup, maquininha, impressão pelo celular e "
+                       "Tecnobyte ao vivo só com o servidor ligado.",
+                       "As vendas feitas na cópia têm número provisório. Quando entram no servidor recebem o número definitivo, na sequência dele (e do "
+                       "Tecnobyte, se a mão dupla estiver ligada).",
+                       "Quando o servidor volta, o programa pergunta se quer voltar para ele, e o que foi feito entra lá. Se o programa estava fechado, "
+                       "entra assim que você abrir.",
+                       "O estoque soma os dois lados: se cada um vendeu 1, saem 2.",
+                       "Conferir: se o servidor e a cópia mudaram a mesma coisa (o preço de um produto, por exemplo), nada é gravado por cima. Fica na lista "
+                       "desta tela, e você escolhe Mandar assim mesmo (vale o daqui) ou Descartar (vale o do servidor).",
+                       "Segurança: a cópia tem todos os dados da loja. Em Computadores com cópia o administrador vê quem tem e tira a autorização.",
+                       "Desligar apaga a cópia deste computador."])]},
     {"id": "boleto", "cat": "Financeiro", "titulo": "Boleto bancário (cobranças, emitir, receber e consultar)",
      "chaves": "boleto bancario cobranca convenio carteira nosso numero linha digitavel codigo de barras receber extrato febraban",
      "blocos": [("p", "O boleto só é pago pelo banco se a loja tiver convênio de cobrança (contrato) com ele. "

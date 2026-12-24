@@ -28,6 +28,7 @@ from opensac_core import (
     conferencia,
     configuracao,
     contas,
+    copia_terminal,
     cupom,
     devolucoes,
     diagnostico,
@@ -1987,6 +1988,26 @@ def _tecnobyte_descartar(p: Pedido):
     total = esperando.descartar(p.con, int(p.corpo["id"]))
     p.auditar("tecnobyte-venda-descartada", f"venda recusada pelo Tecnobyte: {reais(total)}")
     return _tecnobyte(p)
+
+
+# ---------- terminal com a última cópia do banco ----------
+@rota("GET", "/api/copia/terminais", "usuarios:gerenciar")
+def _copia_terminais(p: Pedido):
+    return 200, copia_terminal.listar(p.con)
+
+
+@rota("POST", "/api/copia/autorizar", "usuarios:gerenciar")
+def _copia_autorizar(p: Pedido):
+    novo = copia_terminal.autorizar(p.con, str(p.corpo.get("nome", "")), p.sessao.login)
+    p.auditar("copia-no-terminal-autorizada", str(p.corpo.get("nome", ""))[:60])
+    return 201, novo
+
+
+@rota("POST", "/api/copia/cancelar", "usuarios:gerenciar")
+def _copia_cancelar(p: Pedido):
+    copia_terminal.cancelar(p.con, int(p.corpo["id"]))
+    p.auditar("copia-no-terminal-cancelada", str(p.corpo["id"]))
+    return 200, {"ok": True}
 
 
 @rota("POST", "/api/backup/senha", "configuracoes:editar")

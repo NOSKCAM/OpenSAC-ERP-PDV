@@ -54,6 +54,34 @@ CREATE TABLE IF NOT EXISTS inscricoes_push (
     venda_minima REAL NOT NULL DEFAULT 500,
     criado_em TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS terminais_copia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    chave_hash TEXT NOT NULL,
+    criado_em TEXT NOT NULL,
+    criado_por TEXT,
+    copia_em TEXT,
+    recebido_em TEXT
+);
+CREATE TABLE IF NOT EXISTS copia_recebidas (
+    grupo TEXT PRIMARY KEY,
+    terminal_id INTEGER NOT NULL,
+    quando TEXT NOT NULL,
+    resposta TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS copia_numeros (
+    rodada TEXT NOT NULL,
+    local INTEGER NOT NULL,
+    numero INTEGER NOT NULL,
+    PRIMARY KEY (rodada, local)
+);
+CREATE TABLE IF NOT EXISTS copia_completados (
+    rodada TEXT NOT NULL,
+    tabela TEXT NOT NULL,
+    chave TEXT NOT NULL,
+    campos TEXT NOT NULL,
+    PRIMARY KEY (rodada, tabela, chave)
+);
 CREATE TABLE IF NOT EXISTS auditoria (
     id INTEGER PRIMARY KEY,
     quando TEXT NOT NULL,
