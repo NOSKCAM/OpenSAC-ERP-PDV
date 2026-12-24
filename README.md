@@ -36,7 +36,7 @@ Feito em Python 3.12, com SQLite e Tkinter. O app é um site instalável (PWA).
 
 ## Licença
 
-**Todos os direitos reservados.** O código está aqui só para consulta: usar, copiar, modificar ou
-distribuir depende de autorização por escrito. Veja [LICENSE](LICENSE).
+**Todos os direitos reservados.** O código está aqui só para consulta. Instalar, usar, copiar, modificar,
+mudar o nome ou distribuir, no todo ou em parte, só com autorização por escrito do titular. Veja [LICENSE](LICENSE).
 
 Os componentes de terceiros seguem as próprias licenças: [AVISOS-DE-TERCEIROS.md](AVISOS-DE-TERCEIROS.md).

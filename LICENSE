@@ -4,14 +4,20 @@ Copyright (c) 2026 NOSKCAM. Todos os direitos reservados.
 Este programa e o seu código-fonte são protegidos pela Lei de Software (Lei nº 9.609/1998)
 e pela Lei de Direitos Autorais (Lei nº 9.610/1998), e por tratados internacionais.
 
-O código está disponível apenas para consulta. Sem autorização prévia e por escrito do
-titular, não é permitido:
+O código está disponível apenas para consulta. QUALQUER USO DEPENDE DE AUTORIZAÇÃO PRÉVIA E POR
+ESCRITO DO TITULAR. Sem ela, não é permitido, nem de graça, nem para estudo ou uso próprio:
 
-  1. usar o programa ou o código, no todo ou em parte;
-  2. copiar, modificar, traduzir ou criar programas a partir dele;
-  3. distribuir, publicar, vender, alugar ou sublicenciar o programa ou o código;
-  4. usar o nome OpenSAC, a logo ou os ícones;
-  5. retirar ou alterar este aviso.
+  1. instalar, executar ou usar o programa, no todo ou em parte;
+  2. copiar o código, ou pegar qualquer trecho dele, para qualquer finalidade;
+  3. modificar, traduzir, refazer ou criar outro programa a partir dele;
+  4. mudar o nome do programa, das telas, dos arquivos ou de qualquer parte dele, ou apresentá-lo
+     como sendo de outra pessoa ou empresa;
+  5. distribuir, publicar, vender, alugar, emprestar ou sublicenciar o programa ou o código;
+  6. usar o nome OpenSAC, a logo, os ícones ou as telas;
+  7. retirar ou alterar este aviso ou o nome do titular.
+
+A autorização vale só para a pessoa e para o uso que estiverem escritos nela. Quem descumprir
+responde na Justiça, conforme as leis acima.
 
 Ver este repositório não dá nenhum outro direito sobre ele. Continuam valendo os direitos que
 a lei garante a qualquer pessoa e os que os Termos de Serviço do GitHub dão aos usuários do
@@ -26,5 +32,5 @@ Para pedir autorização, abra uma "issue" neste repositório.
 
 ---
 English summary: Copyright (c) 2026 NOSKCAM. All rights reserved. Source code is available for
-viewing only. No permission is granted to use, copy, modify or distribute it without prior written
-authorization. Third-party components remain under their own licenses. The Portuguese text prevails.
+viewing only. No permission is granted to install, run, use, copy, modify, rename, rebrand or
+distribute it, in whole or in part, for any purpose, without prior written authorization. Third-party components remain under their own licenses. The Portuguese text prevails.
