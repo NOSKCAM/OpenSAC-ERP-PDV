@@ -17,7 +17,7 @@ const TABELAS = {
     ...fones((c) => linkFone(c.celular || c.telefone))] },
   fornecedores: { attr: "forn", colunas: [["Código", (c) => c.id, "num"], ["Nome", (c) => c.nome, "larga"], ["Fantasia", (c) => c.nome_usual], ["CPF / CNPJ", (c) => c.documento], ["Cidade", (c) => c.localidade],
     ...fones((c) => linkFone(c.celular || c.telefone))] },
-  vendas: { attr: "venda", colunas: [["Nº", (v) => v.id, "num"], ["Data", (v) => v.data + " " + (v.hora || ""), "", (v) => dataBr(v.data) + (v.hora ? " " + esc(v.hora.slice(0, 5)) : "")], ["Cliente", (v) => v.cliente || "Consumidor final", "larga"],
+  vendas: { attr: "venda", colunas: [["Nº", (v) => v.numero || v.id, "num"], ["Data", (v) => v.data + " " + (v.hora || ""), "", (v) => dataBr(v.data) + (v.hora ? " " + esc(v.hora.slice(0, 5)) : "")], ["Cliente", (v) => v.cliente || "Consumidor final", "larga"],
     ["Vendedor", (v) => v.vendedor], ["Pagamento", (v) => v.forma], ["Total", (v) => v.total, "din"], ["Situação", (v) => v.situacao, "", (v) => situacao(v.situacao)]] },
   compras: { attr: "comp", colunas: [["Nº", (c) => c.id, "num"], ["Data", (c) => c.data, "data"], ["Fornecedor", (c) => c.fornecedor || "Sem fornecedor", "larga"], ["Nota", (c) => c.documento], ["Total", (c) => c.total, "din"],
     ["Situação", (c) => c.situacao, "", (c) => situacao(c.situacao)]] },

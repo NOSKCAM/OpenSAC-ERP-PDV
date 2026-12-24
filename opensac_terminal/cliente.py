@@ -234,14 +234,18 @@ class ClienteApi:
 
     # ---- boleto bancário ----
     # ---------- Tecnobyte ao vivo ----------
-    def tecnobyte(self) -> dict:
-        return self._chamar("/api/tecnobyte")
+    def tecnobyte(self, contar: bool = False) -> dict:
+        """contar: também quantos registros só existem no OpenSAC (para avisar antes de ligar a mão dupla)."""
+        return self._chamar("/api/tecnobyte" + ("?contar=1" if contar else ""))
 
     def tecnobyte_salvar(self, dados: dict) -> dict:
         return self._chamar("/api/tecnobyte", "POST", dados, espera=45)
 
     def tecnobyte_testar(self, dados: dict) -> dict:
         return self._chamar("/api/tecnobyte/testar", "POST", dados, espera=45)
+
+    def tecnobyte_descartar(self, fila_id: int) -> dict:
+        return self._chamar("/api/tecnobyte/descartar", "POST", {"id": fila_id})
 
     def tecnobyte_atualizar(self, refazer: bool = False) -> dict:
         return self._chamar("/api/tecnobyte/atualizar", "POST", {"refazer": refazer})

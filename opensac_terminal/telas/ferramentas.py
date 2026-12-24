@@ -254,6 +254,7 @@ class JanelaConfiguracoes(Janela):
         self.var_sem_estoque = tk.BooleanVar(value=v.get("venda_sem_estoque", "0") == "1")
         self.var_caixa = tk.BooleanVar(value=v.get("caixa_obrigatorio", "0") == "1")
         self.var_troco = tk.StringVar(value=str(v.get("caixa_troco_padrao", "0")).replace(".", ","))
+        self.var_bandeja = tk.BooleanVar(value=v.get("servidor_bandeja", "0") == "1")
         self.var_resumo = tk.StringVar(value=v.get("notificacao_hora_resumo", "08:00"))
         self.var_desc_max = tk.StringVar(value=str(v.get("venda_desconto_maximo", "100")).replace(".", ","))
         self.var_juros = tk.StringVar(value=str(v.get("juros_padrao", "0")).replace(".", ","))
@@ -448,6 +449,8 @@ class JanelaConfiguracoes(Janela):
                           "Vazio = o app só abre pelo próprio servidor da loja.",
                   style="CardSuave.TLabel", wraplength=480).pack(anchor="w", pady=(2, 0))
 
+        ttk.Checkbutton(c, text="Ícone do servidor perto do relógio",
+                        variable=self.var_bandeja).pack(anchor="w", pady=(8, 0))
         linha_r = ttk.Frame(c, style="Plano.TFrame")
         linha_r.pack(fill="x", pady=(8, 0))
         ttk.Label(linha_r, text="Hora do aviso “Contas do dia” no celular (HH:MM):", style="CardSuave.TLabel").pack(side="left")
@@ -683,6 +686,7 @@ class JanelaConfiguracoes(Janela):
                 "venda_sem_estoque": self.var_sem_estoque.get(),
                 "caixa_obrigatorio": self.var_caixa.get(),
                 "caixa_troco_padrao": self.var_troco.get().strip() or "0",
+                "servidor_bandeja": self.var_bandeja.get(),
                 "notificacao_hora_resumo": self.var_resumo.get().strip() or "08:00",
                 "casas_preco": self.var_casas.get(),
                 "casas_custo": self.var_casas_custo.get(),

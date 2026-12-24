@@ -353,15 +353,28 @@ function logoEmpresa() {
 }
 function ligarTecnobyte() {
   folhaCom("Trabalhar junto com o Tecnobyte", () => api("/api/tecnobyte"), (corpo, g, t, faz) => {
-    corpo.innerHTML = `<p class="sub">O app mostra os dados do Tecnobyte, só para consulta: nada é gravado nele. O endereço é o que vale no computador servidor.</p>${marca("tbAtivo", "Ligado", t.ativo)}
+    corpo.innerHTML = `<p class="sub">Sem a mão dupla, o app só consulta os dados do Tecnobyte: nada é gravado nele. O endereço é o que vale no computador servidor.</p>${marca("tbAtivo", "Ligado", t.ativo)}
       ${entrada("tbBanco", "Arquivo do banco no servidor", t.banco || "", "text", 'autocapitalize="none"')}${(t.sugestoes || []).map((s, i) => botao("tbSug" + i, "Usar " + esc(typeof s === "string" ? s : s.banco || s.caminho), true)).join("")}
-      ${dois(entrada("tbServ", "Computador", t.servidor), entrada("tbPorta", "Porta", t.porta, "num"))}${entrada("tbMin", "Atualizar a cada (minutos)", t.minutos, "num")}
+      ${dois(entrada("tbServ", "Computador", t.servidor), entrada("tbPorta", "Porta", t.porta, "num"))}${marca("tbHora", "Trazer na hora tudo o que mudar lá (confere a cada 5 segundos)", t.na_hora)}${entrada("tbMin", "Conferência completa a cada (minutos)", t.minutos, "num")}
       ${entrada("tbSenha", t.senha_guardada ? "Senha do banco (já guardada; vazio = manter)" : "Senha do banco (vazio = a de fábrica)", "", "password", 'autocomplete="off"')}
-      <p class="sub">${t.erro ? `<span class="erro">${esc(t.erro)}</span>` : t.atualizado_em ? "Atualizado em " + esc(dataHora(t.atualizado_em)) : t.ativo ? "Preparando a primeira cópia…" : ""}</p>${erroHtml}${botao("tbTeste", "Testar a ligação", true)}${botao("tbOk", "Salvar")}${t.ativo ? botao("tbJa", "Atualizar agora", true) : ""}`;
+      ${marca("tbBandeja", "Ícone do servidor perto do relógio do Windows (dá para fechar o OpenSAC no computador: a leitura continua)", t.bandeja)}
+      ${marca("tbDupla", "Mão dupla: gravar no Tecnobyte o que for feito no OpenSAC (PC e celular), com a mesma sequência de números", t.mao_dupla)}
+      ${(t.esperando || []).length ? `<h2>Vendas feitas com o Tecnobyte desligado</h2>${lista(t.esperando.map((v) => item(brl(v.total), `${esc(dataHora(v.quando))}${v.erro ? " · " + esc(v.erro) : ""}`, v.numero ? "nº " + (v.numero > 9e8 ? v.numero - 9e8 : v.numero) : v.situacao === "recusada" ? "recusada" : "esperando", "", "div") + (v.situacao === "recusada" ? botao("tbDesc" + v.id, "Descartar esta venda", true) : "")), "")}` : ""}
+      <p class="sub">${t.erro ? `<span class="erro">${esc(t.erro)}</span>` : t.atualizado_em ? "Atualizado em " + esc(dataHora(t.atualizado_em)) : t.ativo ? "Preparando a primeira cópia…" : ""}</p>${erroHtml}${botao("tbTeste", "Testar a ligação", true)}${botao("tbOk", "Salvar")}${t.ativo ? botao("tbJa", (t.esperando || []).some((v) => v.situacao === "recusada") ? "Atualizar agora e mandar as recusadas de novo" : "Atualizar agora", true) : ""}`;
     (t.sugestoes || []).forEach((s, i) => { g("#tbSug" + i).onclick = () => { g("#tbBanco").value = typeof s === "string" ? s : s.banco || s.caminho; }; });
-    const dados = () => ({ ativo: g("#tbAtivo").checked, banco: g("#tbBanco").value, servidor: g("#tbServ").value, porta: numero(g("#tbPorta").value), minutos: numero(g("#tbMin").value), ...(g("#tbSenha").value ? { senha: g("#tbSenha").value } : {}) });
+    const dados = () => ({ ativo: g("#tbAtivo").checked, na_hora: g("#tbHora").checked, bandeja: g("#tbBandeja").checked, mao_dupla: g("#tbDupla").checked, banco: g("#tbBanco").value, servidor: g("#tbServ").value, porta: numero(g("#tbPorta").value), minutos: numero(g("#tbMin").value), ...(g("#tbSenha").value ? { senha: g("#tbSenha").value } : {}) });
     g("#tbTeste").onclick = faz(async () => { const r = await post("/api/tecnobyte/testar", dados()); avisar(`Abriu: ${r.produtos} produtos, ${r.pessoas} pessoas, última venda ${r.ultima_venda || "nenhuma"}.`); });
-    g("#tbOk").onclick = faz(async () => { await comSenha("/api/tecnobyte", dados(), "Mudar a ligação com o Tecnobyte."); avisar("Salvo. Entre de novo no app para ver os dados."); ligarTecnobyte(); });
+    g("#tbOk").onclick = faz(async () => {
+      const dupla = g("#tbAtivo").checked && g("#tbDupla").checked;
+      if (dupla && !t.mao_dupla) {
+        const so = (await api("/api/tecnobyte?contar=1")).so_da_loja || {}, nomes = { vendas: "vendas e orçamentos", produtos: "produtos", pessoas: "pessoas", titulos: "contas avulsas", compras: "compras" };
+        const aviso = Object.keys(so).length ? `\n\nAtenção: isto só existe no OpenSAC e não vai para o Tecnobyte (fica no backup guardado): ${Object.entries(so).map(([k, n]) => n + " " + nomes[k]).join(", ")}.` : "";
+        if (!confirm(`Ligar a mão dupla? O OpenSAC passa a gravar no banco do Tecnobyte e a usar os dados e a numeração dele. Antes, é feito um backup dos dois. A preparação pode demorar.${aviso}`)) return;
+      } else if (!dupla && t.mao_dupla && !confirm("Desligar a mão dupla? O OpenSAC fica com os dados de agora e para de gravar no Tecnobyte. Cada programa segue sozinho, com a sua numeração.")) return;
+      await comSenha("/api/tecnobyte", dados(), "Mudar a ligação com o Tecnobyte."); avisar("Salvo. Entre de novo no app para ver os dados."); ligarTecnobyte(); });
+    (t.esperando || []).filter((v) => v.situacao === "recusada").forEach((v) => { g("#tbDesc" + v.id).onclick = faz(async () => {
+      if (!confirm(`Descartar a venda de ${brl(v.total)}? Ela não entra no Tecnobyte nem fica no OpenSAC.`)) return;
+      await post("/api/tecnobyte/descartar", { id: v.id }); ligarTecnobyte(); }); });
     if (t.ativo) g("#tbJa").onclick = faz(async () => { await post("/api/tecnobyte/atualizar", {}); avisar("Pedido enviado ao servidor."); });
   });
 }

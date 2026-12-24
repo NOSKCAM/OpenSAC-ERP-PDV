@@ -2,6 +2,7 @@
 (FOB), de terceiros ou próprio do destinatário, pagamento à parte. À parte, frete + outros valores saem do total da compra e são
 pagos aqui; a prazo vira conta a pagar da transportadora, e a compra só pode ser concluída depois do transporte."""
 from opensac_core import servicos as s
+from opensac_core.db import numero_do_papel
 from opensac_core.dinheiro import reais
 from opensac_core.servicos import ErroNegocio
 
@@ -98,8 +99,8 @@ def beneficiario(con, pessoa_id: int) -> int:
     p = con.execute("SELECT nome, nome_usual, documento FROM pessoas WHERE id = ?", (pessoa_id,)).fetchone()
     f = con.execute("SELECT id FROM fornecedores WHERE pessoa_id = ? OR (documento = ? AND documento <> '') ORDER BY pessoa_id IS NULL",
                     (pessoa_id, p["documento"])).fetchone()
-    return f["id"] if f else con.execute("INSERT INTO fornecedores (nome, nome_usual, documento, ativo, pessoa_id) VALUES (?, ?, ?, 0, ?)",
-                                         (p["nome"], p["nome_usual"], p["documento"] or None, pessoa_id)).lastrowid
+    return f["id"] if f else con.execute("INSERT INTO fornecedores (id, nome, nome_usual, documento, ativo, pessoa_id) VALUES (?, ?, ?, ?, 0, ?)",
+                                         (numero_do_papel(con, "fornecedores", pessoa_id), p["nome"], p["nome_usual"], p["documento"] or None, pessoa_id)).lastrowid
 
 
 def _dono_da_conta(con, transportador_id: int | None) -> int:

@@ -290,7 +290,7 @@ def pedido_pdf(con, venda_id: int, empresa: str = "OpenSAC", papel: str | None =
     """opcoes (Configurações locais > Relatórios da venda/orçamento): imprimir = codigo|codigo_barras|referencia,
     ordem = inclusao|codigo|descricao, cabecalho = itens de CABECALHO_PADRAO a mostrar; sem_valores = pedido não financeiro
     (só o que foi levado: sem preço, total, pagamento nem parcelas)."""
-    from opensac_core.servicos import FORMAS_PAGAMENTO, ErroNegocio
+    from opensac_core.servicos import FORMAS_PAGAMENTO, ErroNegocio, numero_visivel
     opcoes = opcoes or {}
     sem_valores = bool(opcoes.get("sem_valores"))
     parcelas = []
@@ -313,7 +313,7 @@ def pedido_pdf(con, venda_id: int, empresa: str = "OpenSAC", papel: str | None =
         if d.paginas[-1]:
             d.nova_pagina()
     else:
-        d = Documento(f"{tipo.title()} {venda_id}", larg, alt, marg)
+        d = Documento(f"{tipo.title()} {numero_visivel(venda_id)}", larg, alt, marg)
     d.compacto = bool(opcoes.get("compacto"))
     cols = d.colunas
     from opensac_core import logo as _logo
@@ -325,7 +325,7 @@ def pedido_pdf(con, venda_id: int, empresa: str = "OpenSAC", papel: str | None =
     else:
         cabecalho(d, con, empresa, 16, 30)
     _dados_empresa(d, con, cab)
-    d.texto_longo(f"{tipo} Nº {venda_id}" + ("  (ESTORNADO)" if v["estornada"] else ""), 15, negrito=True, mono=False, espaco=6)
+    d.texto_longo(f"{tipo} Nº {numero_visivel(venda_id)}" + ("  (ESTORNADO)" if v["estornada"] else ""), 15, negrito=True, mono=False, espaco=6)
     d.texto(f"Data: {data_br(v['data'])}" + (f"  {v['hora']}" if "hora" in v.keys() and v["hora"] else ""), 10)
     if "data_hora" in cab:
         from datetime import datetime

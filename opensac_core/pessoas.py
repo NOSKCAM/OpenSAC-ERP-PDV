@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 
 from opensac_core import cadastros
+from opensac_core.db import numero_do_papel
 from opensac_core.servicos import ErroDuplicado, ErroNegocio, normalizar_documento
 
 PAPEIS = ("cliente", "fornecedor", "vendedor", "transportador")
@@ -41,7 +42,13 @@ def _tipo_do_documento(doc: str | None) -> str:
 
 # ---------- cadastros antigos viram pessoas ----------
 def importar(con) -> int:
-    """Cria a ficha de cada cliente/fornecedor/vendedor/transportador que ainda não tem. Mesmo CPF/CNPJ = mesma pessoa."""
+    novos = fichas_que_faltam(con)
+    con.commit()
+    return novos
+
+
+def fichas_que_faltam(con) -> int:
+    """(sem commit) Cria a ficha de cada cliente/fornecedor/vendedor/transportador que ainda não tem. Mesmo CPF/CNPJ = mesma pessoa."""
     novos = 0
     for papel, tabela in TABELA_DO_PAPEL.items():
         linhas = con.execute(f"SELECT * FROM {tabela} WHERE pessoa_id IS NULL").fetchall()
@@ -55,11 +62,11 @@ def importar(con) -> int:
                     g = con.execute("SELECT nome FROM grupos_clientes WHERE id = ?", (r["grupo_id"],)).fetchone()
                     grupo = g["nome"] if g else None
                 pid = con.execute(
-                    "INSERT INTO pessoas (nome, nome_usual, tipo_pessoa, documento, ie, grupo, data_nascimento, data_cadastro, "
+                    "INSERT INTO pessoas (id, nome, nome_usual, tipo_pessoa, documento, ie, grupo, data_nascimento, data_cadastro, "
                     "cep, logradouro, numero, complemento, bairro, localidade, uf, pais, aviso, observacoes, ativo"
                     + (", " + ", ".join(CLIENTE_TEXTOS + CLIENTE_NUMEROS) if papel == "cliente" else "") + ") "
-                    "VALUES (" + ",".join("?" * (19 + (10 if papel == "cliente" else 0))) + ")",
-                    (r["nome"], r.get("nome_usual"), _tipo_do_documento(doc), doc, r.get("rg_ie"), grupo, r.get("data_nascimento"),
+                    "VALUES (" + ",".join("?" * (20 + (10 if papel == "cliente" else 0))) + ")",
+                    (numero_do_papel(con, "pessoas", r["id"]), r["nome"], r.get("nome_usual"), _tipo_do_documento(doc), doc, r.get("rg_ie"), grupo, r.get("data_nascimento"),
                      r.get("data_cadastro"), *(r.get(c) for c in _ENDERECO), r.get("aviso"), r.get("observacoes"),
                      r.get("ativo", 1), *((r.get(c) for c in CLIENTE_TEXTOS + CLIENTE_NUMEROS) if papel == "cliente" else ()))
                 ).lastrowid
@@ -84,7 +91,6 @@ def importar(con) -> int:
                 pid = pessoa["id"]
             con.execute(f"UPDATE pessoas SET {papel} = 1 WHERE id = ?", (pid,))
             con.execute(f"UPDATE {tabela} SET pessoa_id = ? WHERE id = ?", (pid, r["id"]))
-    con.commit()
     return novos
 
 
@@ -279,6 +285,7 @@ def _sincronizar_papeis(con, pessoa_id: int) -> None:
             dados["pessoa_id"] = pessoa_id
             if papel == "cliente" and (codigo := cadastros.proximo_codigo_cliente(con)) is not None:
                 dados["id"] = codigo
+            dados["id"] = numero_do_papel(con, tabela, pessoa_id) or dados.get("id")
             papel_id = con.execute(f"INSERT INTO {tabela} ({', '.join(dados)}) VALUES ({', '.join('?' * len(dados))})",
                                    list(dados.values())).lastrowid
         else:

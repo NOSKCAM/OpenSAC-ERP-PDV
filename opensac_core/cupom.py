@@ -215,7 +215,7 @@ def dados_da_venda(con, venda_id: int, empresa: str) -> dict:
     from opensac_core import configuracao, ramos
     from opensac_core.extenso import moeda_por_extenso
     from opensac_core.pdf import _brl, _preco, data_br
-    from opensac_core.servicos import FORMAS_PAGAMENTO, ErroNegocio
+    from opensac_core.servicos import FORMAS_PAGAMENTO, ErroNegocio, numero_visivel
     v = con.execute("SELECT v.*, COALESCE(c.nome,'') cliente, COALESCE(c.telefone,'') fone, COALESCE(vd.nome,'') vendedor "
                     "FROM vendas v LEFT JOIN clientes c ON c.id = v.cliente_id "
                     "LEFT JOIN vendedores vd ON vd.id = v.vendedor_id WHERE v.id = ?", (venda_id,)).fetchone()
@@ -248,7 +248,7 @@ def dados_da_venda(con, venda_id: int, empresa: str) -> dict:
     chaves = v.keys()
     desc += [f"{rotulo}: {_brl(v[c])}" for c, rotulo in (("frete", "Frete"), ("seguro", "Seguro"), ("despesas", "Outras despesas"))
              if c in chaves and v[c]]
-    return {"empresa": empresa, "titulo": f"{tipo} Nº {venda_id}" + ("  (ESTORNADO)" if v["estornada"] else ""),
+    return {"empresa": empresa, "titulo": f"{tipo} Nº {numero_visivel(venda_id)}" + ("  (ESTORNADO)" if v["estornada"] else ""),
             "data": f"Data: {data_br(v['data'])}" + (f" {v['hora'][:5]}" if "hora" in v.keys() and v["hora"] else ""), "cliente": f"Cliente: {v['cliente'] or 'consumidor'}", "telefone": f"Telefone: {v['fone']}" if v["fone"] else "",
             "vendedor": f"Vendedor: {v['vendedor']}" if v["vendedor"] else "", "tabela": tabela, "descontos": "\n".join(desc),
             "total": f"TOTAL: {_brl(v['total'])}",

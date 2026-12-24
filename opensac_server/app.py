@@ -70,6 +70,7 @@ ESTATICOS = {
     "/ocr/tesseract-core-lstm.wasm.js": ("ocr/tesseract-core-lstm.wasm.js", "text/javascript; charset=utf-8"),
     "/ocr/por.traineddata.gz": ("ocr/por.traineddata.gz", "application/octet-stream"),
 }
+ESPERA_NOVIDADE_S = 45           # quanto o pedido de novidade do app fica esperando antes de perguntar de novo
 TOKEN_VALIDADE_S = 8 * 3600      # limite absoluto da sessão
 TOKEN_OCIOSO_S = 30 * 60         # sessão sem uso por 30 minutos expira
 MAX_TENTATIVAS = 5
@@ -209,10 +210,18 @@ class Estado:
             op = tecnobyte.opcoes(con)
         finally:
             con.close()
-        if not op["ativo"]:
+        if not op["ativo"] or op["mao_dupla"]:  # na mão dupla o banco da loja já é o gêmeo: o app usa tudo
             return None
         s = tecnobyte.situacao(self.caminho_banco)
-        return {"arquivo": tecnobyte.copia(self.caminho_banco, op), **{k: s.get(k) for k in ("atualizado_em", "erro", "progresso")}}
+        return {"arquivo": tecnobyte.copia(self.caminho_banco, op), "na_hora": op["na_hora"], **{k: s.get(k) for k in ("atualizado_em", "erro", "progresso", "mudou_em")}}
+
+    def mao_dupla(self) -> dict | None:
+        """Ligada: {"pronta", "erro", "progresso", "mudou_em", "atualizado_em", "esperando"}, para as telas avisarem."""
+        d = tecnobyte.mao_dupla(self.caminho_banco)
+        if d is None:
+            return None
+        with contextlib.closing(conectar(self.caminho_banco)) as con:
+            return {**{k: v for k, v in d.items() if k != "op"}, "esperando": tecnobyte.esperando_por_la(con)}
 
     def esquecer_acesso(self, login: str) -> None:
         self._acesso.pop(login, None)
@@ -399,11 +408,17 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                     permissoes = sorted(sessao.permissoes) if ponte is None else tecnobyte.so_consulta(sessao.permissoes)
                     self._responder(200, {"login": sessao.login, "papel": sessao.papel, "permissoes": permissoes,
                                           "tecnobyte": ponte and {**ponte, "arquivo": None, "pronta": bool(ponte["arquivo"])},
+                                          "mao_dupla": estado.mao_dupla(),
                                           "desconto_max": sessao.desconto_max, "vendedor_id": estado.vendedor_do_login(sessao.login),
                                           "hora": datetime.now().isoformat(timespec="seconds"),  # para conferir o relógio
                                           "canal": sessao.canal,
                                           "primeiros_passos": ponte is None and estado.faltam_primeiros_passos(sessao),
                                           "acesso": estado.acesso_app(sessao.login) if sessao.canal == "app" else None})
+                return
+            if metodo == "GET" and caminho == "/api/tecnobyte/novidade":  # fica esperando: responde quando algo mudar no Tecnobyte
+                if self._autorizar(None):
+                    versao = urllib.parse.parse_qs(consulta).get("versao", [""])[0]
+                    self._responder(200, {"versao": estado.ponte.esperar(versao, ESPERA_NOVIDADE_S)})
                 return
             if metodo == "GET" and caminho == "/api/publico":  # só o nome da empresa, para a tela de login
                 con = conectar(estado.caminho_banco)
@@ -440,6 +455,8 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
             if corpo is None:
                 return
             query = {k: v[0] for k, v in urllib.parse.parse_qs(consulta).items()}
+            if caminho.startswith(("/api/vendas", "/api/devolucoes", "/api/imprimir")):
+                self._numero_definitivo(query, corpo)
             ponte = estado.copia_do_tecnobyte(sessao)
             do_estado, copia = estado, None
             if ponte is not None:
@@ -456,6 +473,10 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                         copia.close()
                         return self._responder(403, {"erro": "Não achei no Tecnobyte um vendedor ativo com o mesmo nome do seu: "
                                                              "peça ao administrador para igualar os nomes."})
+            dupla = tecnobyte.mao_dupla(estado.caminho_banco) if metodo == "POST" and not tecnobyte.so_daqui(caminho) else None
+            if dupla and not dupla["pronta"]:
+                return self._responder(503, {"erro": "Preparando a mão dupla com o Tecnobyte: por enquanto só dá para consultar. "
+                                                     + (dupla["erro"] or dupla["progresso"] or "Aguarde alguns minutos.")})
             principal = conectar(estado.caminho_banco)
             con = principal
             if copia is not None and caminho != "/api/imprimir":  # consulta: a rota inteira enxerga só a cópia
@@ -463,7 +484,13 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
             if metodo == "POST":
                 rotas.MUDANCAS[0] += 1  # invalida as listas guardadas (antes e depois: vale também para pedidos simultâneos)
             try:
-                resposta = funcao(rotas.Pedido(con, sessao, do_estado, self._origem(), corpo, query, copia))
+                def fazer(c):
+                    return funcao(rotas.Pedido(c, sessao, do_estado, self._origem(), corpo, query, copia))
+                if dupla:
+                    venda = caminho == "/api/vendas"
+                    resposta = estado.ponte.gravar(dupla["op"], fazer, espera=venda, origem_id=corpo.get("origem_id") if venda else None)
+                else:
+                    resposta = fazer(con)
                 if isinstance(resposta, rotas.Arquivo):
                     return self._responder_arquivo(resposta)
                 self._responder(*resposta)
@@ -489,6 +516,15 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                     copia.close()
                 if metodo == "POST":
                     rotas.MUDANCAS[0] += 1
+
+        def _numero_definitivo(self, *pedidos: dict) -> None:
+            """Venda feita com o Tecnobyte desligado: quem ainda usa o número provisório chega na mesma venda depois que ela ganhou o dela."""
+            for pedido in pedidos:
+                for campo in ("id", "venda_id"):
+                    if str(pedido.get(campo) or "").isdigit() and int(pedido[campo]) > 800_000_000:
+                        from opensac_vault import esperando
+                        with contextlib.closing(conectar(estado.caminho_banco)) as con:
+                            pedido[campo] = type(pedido[campo])(esperando.definitivo(con, int(pedido[campo])))
 
         def _manual(self) -> bool:
             """Manual do OpenSAC (o mesmo da Central de ajuda): só texto de ajuda, aberto sem senha, feito uma vez."""
@@ -652,6 +688,8 @@ def main(argv=None) -> None:
             time.sleep(60)  # confere a cada minuto: o backup sai na hora escolhida
     threading.Thread(target=_backup_diario, daemon=True).start()
     srv.estado.ponte.ligar()
+    from opensac_server import bandeja
+    bandeja.ligar(args.banco, srv.estado.ponte.pedir, lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
     esquema = "https" if args.cert and args.chave else "http"
     print(f"OpenSAC-Server em {esquema}://{args.host}:{args.porta}")
     threading.Thread(target=_avisar, args=("Servidor ligado.\n\n" + enderecos,), daemon=True).start()

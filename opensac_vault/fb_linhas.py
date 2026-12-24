@@ -5,6 +5,7 @@ O que não é comum (protocolo do Firebird 3, conexão compactada, tipos raros) 
 from __future__ import annotations
 
 import struct
+import threading
 from datetime import date
 from decimal import Decimal
 
@@ -81,11 +82,40 @@ def decodificador(xsqlda, texto, com_float: bool):
     return None, nomes["le"]
 
 
+_CONTA, _TRAVA_CONTA = {}, threading.Lock()
+
+
+def transacoes(con) -> tuple[int, int]:
+    """(começadas, prontas): quantas transações este programa já abriu no banco desta conexão."""
+    with _TRAVA_CONTA:
+        return tuple(_CONTA.get((con.hostname, con.port, con.filename), (0, 0)))
+
+
+def _contar_transacoes(fbcore) -> None:
+    comecar = fbcore.Transaction._begin
+
+    def _begin(self):
+        c = self.connection
+        with _TRAVA_CONTA:
+            conta = _CONTA.setdefault((c.hostname, c.port, c.filename), [0, 0])
+            conta[0] += 1
+        try:
+            comecar(self)
+        except BaseException:  # não se sabe se chegou lá: conta como não feita (no máximo, lê uma vez à toa)
+            with _TRAVA_CONTA:
+                conta[0] -= 1
+            raise
+        with _TRAVA_CONTA:
+            conta[1] += 1
+    fbcore.Transaction._begin = _begin
+
+
 def instalar(fbcore) -> None:
     """Troca, no pacote, a leitura das linhas pela rápida."""
     if getattr(fbcore, "_opensac_rapido", False):
         return
     fbcore._opensac_rapido = True
+    _contar_transacoes(fbcore)
     base, comando = fbcore.Connection, fbcore.Statement
     resposta_do_pacote, gerador_do_pacote = base._op_fetch_response, comando.fetch_generator
 

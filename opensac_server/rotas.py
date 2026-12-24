@@ -60,6 +60,7 @@ from opensac_core import (
     vinculos_produto,
     vinculos_vendedor,
 )
+from opensac_core.db import conectar
 from opensac_core.dinheiro import reais
 from opensac_core.servicos import ErroNegocio
 
@@ -428,6 +429,9 @@ def _zerar_estoque(p: Pedido):
 
 @rota("GET", "/api/vendas/proximo", "vendas:ver")
 def _proximo_numero_venda(p: Pedido):
+    if tecnobyte.opcoes(p.con)["mao_dupla"]:  # a sequência é a do Tecnobyte (orçamentos e vendas esperando usam outra faixa)
+        ultima = p.con.execute("SELECT COALESCE(MAX(id), 0) FROM vendas WHERE id < 800000000").fetchone()[0]
+        return 200, {"numero": max(ultima, p.estado.ponte.ultima_venda) + 1}
     seq = p.con.execute("SELECT seq FROM sqlite_sequence WHERE name = 'vendas'").fetchone()
     ultimo = p.con.execute("SELECT COALESCE(MAX(id), 0) FROM vendas").fetchone()[0]
     return 200, {"numero": max(seq[0] if seq else 0, ultimo) + 1}
@@ -576,7 +580,7 @@ def _criar_venda(p: Pedido):
     total = p.con.execute("SELECT total FROM vendas WHERE id = ?", (venda,)).fetchone()[0]
     p.auditar("venda-criada", f"id {venda} total {total:.2f}")
     troco = p.con.execute("SELECT troco FROM vendas WHERE id = ?", (venda,)).fetchone()[0]
-    return 201, {"id": venda, "total": total, "troco": troco}
+    return 201, {"id": venda, "total": total, "troco": troco, "numero": servicos.numero_visivel(venda)}
 
 
 @rota("POST", "/api/vendas/descartar", "vendas:criar")
@@ -1913,16 +1917,24 @@ def _imprimir(p: Pedido):
 
 
 # ---------- Tecnobyte ao vivo (só leitura lá) ----------
-_CHAVES_TECNOBYTE = ("ativo", "banco", "servidor", "porta", "minutos")
+_CHAVES_TECNOBYTE = ("ativo", "banco", "servidor", "porta", "minutos", "na_hora", "mao_dupla")
 
 
 @rota("GET", "/api/tecnobyte", "configuracoes:ver")
 def _tecnobyte(p: Pedido):
     s = tecnobyte.situacao(p.estado.caminho_banco)
     op = tecnobyte.opcoes(p.con)
-    return 200, {**op, "senha_guardada": bool(integracoes.segredos("tecnobyte").get("senha")),
+    return 200, {**op, "bandeja": configuracao.obter(p.con, "servidor_bandeja") == "1", "senha_guardada": bool(integracoes.segredos("tecnobyte").get("senha")),
                  "sugestoes": [] if op["banco"] else tecnobyte.procurar_banco(), "pronta": bool(tecnobyte.copia(p.estado.caminho_banco, op)),
-                 **{k: s.get(k) for k in ("fase", "progresso", "erro", "atualizado_em")}}
+                 **{k: s.get(k) for k in ("fase", "progresso", "erro", "atualizado_em")}, **_situacao_mao_dupla(p, op, s)}
+
+
+def _situacao_mao_dupla(p: Pedido, op: dict, s: dict) -> dict:
+    """O que a tela mostra da mão dupla: as vendas esperando e, antes de ligar, o que só existe no OpenSAC."""
+    from opensac_vault import esperando, gemeo
+    if op["mao_dupla"]:
+        return {"esperando": esperando.listar(p.con), "guardado": s.get("guardado"), "guardado_la": s.get("guardado_la")}
+    return {"esperando": [], **({"so_da_loja": gemeo.so_da_loja(p.con)} if p.query.get("contar") else {})}
 
 
 def _opcoes_tecnobyte(p: Pedido) -> dict:
@@ -1931,19 +1943,27 @@ def _opcoes_tecnobyte(p: Pedido) -> dict:
     if not 1 <= porta <= 65535 or not 1 <= minutos <= 1440:
         raise ErroNegocio("porta entre 1 e 65535; atualizar a cada 1 a 1440 minutos")
     return {"ativo": bool(op["ativo"]), "banco": str(op["banco"] or "").strip()[:250],
-            "servidor": str(op["servidor"] or "").strip()[:100] or "localhost", "porta": porta, "minutos": minutos}
+            "servidor": str(op["servidor"] or "").strip()[:100] or "localhost", "porta": porta, "minutos": minutos, "na_hora": bool(op["na_hora"]),
+            "mao_dupla": bool(op["ativo"] and op["mao_dupla"])}
 
 
 @rota("POST", "/api/tecnobyte", "configuracoes:editar")
 def _tecnobyte_salvar(p: Pedido):
-    op = _opcoes_tecnobyte(p)
+    op, era = _opcoes_tecnobyte(p), tecnobyte.opcoes(p.con)
+    if era["mao_dupla"] and op["mao_dupla"] and any(op[k] != era[k] for k in ("banco", "servidor", "porta")) and (n := tecnobyte.esperando_por_la(p.con)):
+        raise ErroNegocio(f"há {n} venda(s) esperando para entrar no Tecnobyte: ligue o computador dele, clique em Atualizar agora e tente de novo")
     if p.corpo.get("senha"):
         integracoes.guardar_segredos("tecnobyte", {"senha": str(p.corpo["senha"])[:100]})
     if op["ativo"]:
         tecnobyte.testar(op)  # só liga se abrir de verdade
     for k, v in op.items():
         configuracao.definir(p.con, f"tecnobyte_{k}", v)
-    p.auditar("tecnobyte", f"{'ligado' if op['ativo'] else 'desligado'}: {op['servidor']} {op['banco']}")
+    if "bandeja" in p.corpo:
+        configuracao.definir(p.con, "servidor_bandeja", bool(p.corpo["bandeja"]))
+    if era["mao_dupla"] and not op["mao_dupla"]:
+        with p.estado.ponte.trava:  # nada sendo gravado lá neste instante
+            tecnobyte.separar(p.estado.caminho_banco)
+    p.auditar("tecnobyte", f"{'mão dupla ligada' if op['mao_dupla'] else 'ligado' if op['ativo'] else 'desligado'}: {op['servidor']} {op['banco']}")
     p.estado.ponte.pedir()
     return _tecnobyte(p)
 
@@ -1957,8 +1977,16 @@ def _tecnobyte_testar(p: Pedido):
 
 @rota("POST", "/api/tecnobyte/atualizar", "configuracoes:editar")
 def _tecnobyte_atualizar(p: Pedido):
-    p.estado.ponte.pedir(refazer=bool(p.corpo.get("refazer")))
+    p.estado.ponte.pedir(refazer=bool(p.corpo.get("refazer")), recusadas=True)
     return 202, {"ok": True}
+
+
+@rota("POST", "/api/tecnobyte/descartar", "configuracoes:editar")
+def _tecnobyte_descartar(p: Pedido):
+    from opensac_vault import esperando
+    total = esperando.descartar(p.con, int(p.corpo["id"]))
+    p.auditar("tecnobyte-venda-descartada", f"venda recusada pelo Tecnobyte: {reais(total)}")
+    return _tecnobyte(p)
 
 
 @rota("POST", "/api/backup/senha", "configuracoes:editar")
@@ -2450,9 +2478,25 @@ def _acesso_encerrar(p: Pedido):
     return 200, acesso.situacao(p.con, login)
 
 
+def _usuarios_do_tecnobyte(p: Pedido, ja_tem: set[str]) -> list[str]:
+    """Quem é usuário no Tecnobyte (ligado ao vivo) e ainda não tem acesso aqui. A senha de lá não vem: ela é escolhida ao criar o acesso."""
+    op = tecnobyte.opcoes(p.con)
+    arquivo = tecnobyte.copia(p.estado.caminho_banco, op) if op["ativo"] else None
+    if not arquivo:
+        return []
+    con = conectar(arquivo)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'espelho_usuarios'").fetchone():
+            return []
+        return [n for (n,) in con.execute("SELECT nome FROM espelho_usuarios WHERE ativo = 1 ORDER BY nome") if n.casefold() not in ja_tem]
+    finally:
+        con.close()
+
+
 @rota("GET", "/api/usuarios", "usuarios:gerenciar")
 def _listar_usuarios(p: Pedido):
-    return 200, {"usuarios": usuarios.listar(p.con),
+    daqui = usuarios.listar(p.con)
+    return 200, {"usuarios": daqui, "do_tecnobyte": _usuarios_do_tecnobyte(p, {u["login"].casefold() for u in daqui}),
                  "catalogo": [{"area": a, "itens": [{"permissao": k, "rotulo": r} for k, r in itens]} for a, itens in seguranca.CATALOGO],
                  "papeis": [{"papel": k, "nome": seguranca.NOMES_PAPEL[k],
                              "permissoes": sorted(usuarios.TODAS) if "*" in v else sorted(v & usuarios.TODAS)}

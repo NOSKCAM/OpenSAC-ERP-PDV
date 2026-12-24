@@ -16,7 +16,8 @@ PADROES = {
     "venda_nova_apos_concluir": "0",     # nosso: 1 = já abre outra venda com o mesmo vendedor; 0 = fica na venda concluída, como no original
     "venda_leitor_automatico": "1",      # o leitor de código de barras adiciona o produto em qualquer campo da tela de vendas
     "tecnobyte_ativo": "0",              # 1 = o app consulta o Tecnobyte ao vivo e o caixa soma as vendas de lá (só leitura)
-    "tecnobyte_banco": "", "tecnobyte_servidor": "localhost", "tecnobyte_porta": "3050", "tecnobyte_minutos": "5",
+    "servidor_bandeja": "0",             # 1 = ícone do servidor perto do relógio do Windows (opensac_server/bandeja.py)
+    "tecnobyte_banco": "", "tecnobyte_servidor": "localhost", "tecnobyte_porta": "3050", "tecnobyte_minutos": "5", "tecnobyte_na_hora": "1", "tecnobyte_mao_dupla": "0",
     "textos_limite_original": "1",       # 1 = observações/histórico com o tamanho do original (40, 50 ou 80 letras)
     "textos_maiusculos": "1",            # como no original: cadastros e observações são gravados em MAIÚSCULAS
     "venda_sem_estoque": "0",            # 1 = deixa vender mesmo sem estoque (fica negativo)
@@ -109,7 +110,7 @@ PADROES = {
     "boleto_instrucao4": "juro_mora",    # juro_mora = "juros de x% ao mês"; mora_diaria = "mora diária de R$ y"
     "boleto_obs_venda": "nao",           # sempre / perguntar / nao: imprime a observação da venda no boleto
 }
-BOOLEANAS = {"conferencia_quantidade", "tecnobyte_ativo", "pessoa_exige_documento", "cartao_por_bandeira", "backup_automatico", "backup_tecnobyte", "backup_criptografado", "devolucao_atualizar_data", "pdv_imprimir_ao_concluir", "venda_imprimir_ao_concluir", "venda_nova_apos_concluir",
+BOOLEANAS = {"conferencia_quantidade", "servidor_bandeja", "tecnobyte_na_hora", "tecnobyte_mao_dupla", "tecnobyte_ativo", "pessoa_exige_documento", "cartao_por_bandeira", "backup_automatico", "backup_tecnobyte", "backup_criptografado", "devolucao_atualizar_data", "pdv_imprimir_ao_concluir", "venda_imprimir_ao_concluir", "venda_nova_apos_concluir",
              "venda_exige_vendedor", "venda_sem_estoque", "caixa_obrigatorio", "venda_leitor_automatico", "promocoes_excluir_vencidas",
              "backup_sugerir_ao_sair", "crediario_alterar", "crediario_mostrar_situacao", "relatorio_limitar", "relatorio_tabelas_sem_limite",
              "compra_preco_zerado", "compra_custo_ultima", "compra_frete_automatico", "produto_sem_vinculo_para_todos", "compra_atualizar_preco_venda", "textos_limite_original", "textos_maiusculos", "produto_unidade_da_lista", "produto_obrigatorios", "venda_alterar_data", "venda_atualizar_data",

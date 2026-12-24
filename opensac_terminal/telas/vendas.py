@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 from opensac_core.dinheiro import arredondar
+from opensac_core.servicos import numero_visivel
 from opensac_terminal.busca import filtrar_produtos, preferencias
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.leitor import DetectorLeitor
@@ -43,6 +44,11 @@ from opensac_terminal.telas.lista_sugestoes import (
 )
 from opensac_terminal.telas.localizar import localizar_produto
 from opensac_terminal.telas.pessoas import JanelaPessoas
+
+
+def _numero(venda: dict) -> str:
+    """Número para mostrar (na mão dupla com o Tecnobyte o orçamento e a venda esperando têm outro número por dentro)."""
+    return str(venda.get("numero") or venda["id"])
 
 
 class JanelaVendas(Janela):
@@ -82,7 +88,7 @@ class JanelaVendas(Janela):
         self.arvore.delete(*self.arvore.get_children())
         for v in dados:
             self.arvore.insert("", "end", iid=str(v["id"]), tags=(v["situacao"],),
-                               values=(v["id"], "/".join(reversed(str(v["data"])[:10].split("-"))), v["cliente"], brl(v["total"]),
+                               values=(_numero(v), "/".join(reversed(str(v["data"])[:10].split("-"))), v["cliente"], brl(v["total"]),
                                        v["situacao"].capitalize()))
         self.rotulo.mostrar(len(dados))
 
@@ -477,7 +483,7 @@ def importar_orcamento(tela, v: dict, itens) -> int | None:
         messagebox.showwarning("Estoque insuficiente", "Sem estoque para:\n" + "\n".join(faltas[:15])
                                + ("\n…" if len(faltas) > 15 else ""), parent=tela)
     if v.get("situacao") == "orçamento" and not messagebox.askyesno(
-            "Importar orçamento", f"Deseja excluir o orçamento {v['id']} após a importação?\n\n"
+            "Importar orçamento", f"Deseja excluir o orçamento {_numero(v)} após a importação?\n\n"
             "Sim: ele sai da lista quando a venda for concluída.\nNão: ele continua aberto para usar de novo.", parent=tela):
         return None
     return v["id"]
@@ -632,7 +638,7 @@ class JanelaLocalizarVenda(Janela):
         self.arvore.delete(*self.arvore.get_children())
         for v in vendas:
             self.arvore.insert("", "end", iid=str(v["id"]), values=(
-                v["id"], f'{v["data"]} {v.get("hora", "")[:5]}'.strip(), v["cliente"] or "consumidor", v.get("vendedor", ""), v.get("forma", ""),
+                _numero(v), f'{v["data"]} {v.get("hora", "")[:5]}'.strip(), v["cliente"] or "consumidor", v.get("vendedor", ""), v.get("forma", ""),
                 brl(v["total"]), v["situacao"]))
         self.rotulo.mostrar(len(vendas))
         if vendas:
@@ -666,7 +672,7 @@ class JanelaPendentes(Janela):
         self.arvore.insert("", "end", iid="novo", values=("＋", "", "Venda em branco", ""))
         for v in pendentes:
             data = "/".join(reversed(v["data"].split("-")))
-            self.arvore.insert("", "end", iid=str(v["id"]), values=(v["id"], data, v["cliente"] or "consumidor", brl(v["total"])))
+            self.arvore.insert("", "end", iid=str(v["id"]), values=(_numero(v), data, v["cliente"] or "consumidor", brl(v["total"])))
         self.arvore.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         self.arvore.selection_set(str(pendentes[0]["id"]))  # a mais recente já vem marcada
         self.arvore.focus(str(pendentes[0]["id"]))
@@ -717,7 +723,7 @@ class JanelaEmAberto(Janela):
             return
         for v in self.registros:
             data = "/".join(reversed(v["data"].split("-")))
-            self.arvore.insert("", "end", iid=str(v["id"]), values=(v["id"], data, v["situacao"], v["cliente"] or "consumidor",
+            self.arvore.insert("", "end", iid=str(v["id"]), values=(_numero(v), data, v["situacao"], v["cliente"] or "consumidor",
                                                                     v.get("localidade") or "",
                                                                     brl(v["total"])))
         if self.registros:
@@ -741,7 +747,7 @@ class JanelaEmAberto(Janela):
 
     def descartar(self) -> bool:
         venda_id = self._escolhida()
-        if venda_id is None or not messagebox.askyesno("Descartar", f"Descartar o nº {venda_id}? Não dá para desfazer.", parent=self):
+        if venda_id is None or not messagebox.askyesno("Descartar", f"Descartar o nº {numero_visivel(venda_id)}? Não dá para desfazer.", parent=self):
             return False
         try:
             self.app.api.descartar_orcamento(venda_id)
@@ -1635,7 +1641,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         faixa.grid(row=1, column=0, sticky="ew", padx=12, pady=(8, 0))
         self.faixa = faixa
         troco = f" · troco {brl(resp['troco'])}" if resp.get("troco") else ""
-        self.rotulo_anterior = tk.Label(faixa, text=f"✔ Venda {resp['id']} concluída · {brl(resp['total'])}{troco}",
+        self.rotulo_anterior = tk.Label(faixa, text=f"✔ Venda {_numero(resp)} concluída · {brl(resp['total'])}{troco}",
                                         background=COR["hover"], foreground=COR["acento_escuro"])
         self.rotulo_anterior.pack(side="left")
         ttk.Button(faixa, text="↶ Desfazer", style="Barra.TButton", command=self.desfazer_anterior).pack(side="right")
@@ -1645,11 +1651,11 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
     def desfazer_anterior(self) -> bool:
         resp = self.anterior
         if not resp or not messagebox.askyesno(
-                "Desfazer venda", f"Desfazer a venda {resp['id']}? O estoque volta e as parcelas são excluídas.", parent=self):
+                "Desfazer venda", f"Desfazer a venda {_numero(resp)}? O estoque volta e as parcelas são excluídas.", parent=self):
             return False
         if not self.app.desfazer_venda(resp["id"]):
             return False
-        self.rotulo_anterior.config(text=f"↶ Venda {resp['id']} desfeita", foreground=COR["vermelho"])
+        self.rotulo_anterior.config(text=f"↶ Venda {_numero(resp)} desfeita", foreground=COR["vermelho"])
         for w in self.faixa.winfo_children():
             if isinstance(w, ttk.Button):
                 w.destroy()
@@ -1902,7 +1908,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             messagebox.showinfo("Clonar", "Abra uma venda (navegação ou Localizar) para copiar os itens dela.", parent=self)
             return False
         self.nova()
-        self._carregar_na_nova(v, origem=None, aviso=f"Cópia da venda nº {v['id']}")
+        self._carregar_na_nova(v, origem=None, aviso=f"Cópia da venda nº {_numero(v)}")
         if any(p.get("preco_manual") is not None for p, *_r in self.itens) and messagebox.askyesno(
                 "Clonar", "Deseja aplicar os preços atuais?\n(Não = mantém os preços da venda copiada.)", parent=self):
             self.aplicar_precos_atuais()
@@ -1917,7 +1923,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             messagebox.showinfo("Excluir", "Venda concluída não se exclui (o número fica no histórico): use Opções › Cancelar venda.",
                                 parent=self)
             return False
-        if not messagebox.askyesno("Excluir", f"Excluir o nº {v['id']}? Não dá para desfazer.", parent=self):
+        if not messagebox.askyesno("Excluir", f"Excluir o nº {_numero(v)}? Não dá para desfazer.", parent=self):
             return False
         try:
             self.app.api.descartar_orcamento(v["id"])
@@ -2008,7 +2014,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if v is None or v["situacao"] != "concluída":
             messagebox.showinfo("Cancelar venda", "Abra uma venda concluída (pela navegação ou Localizar).", parent=self)
             return False
-        if not messagebox.askyesno("Cancelar venda", f"Cancelar a venda {v['id']}?\nO estoque volta e as parcelas a "
+        if not messagebox.askyesno("Cancelar venda", f"Cancelar a venda {_numero(v)}?\nO estoque volta e as parcelas a "
                                    "receber são excluídas.", parent=self):
             return False
         try:
@@ -2027,7 +2033,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if v is None or v["situacao"] != "estornada":
             return False
         self.nova()
-        return self._carregar_na_nova(v, origem=None, aviso=f"Refazendo a venda cancelada nº {v['id']}: confira e conclua (F2)")
+        return self._carregar_na_nova(v, origem=None, aviso=f"Refazendo a venda cancelada nº {_numero(v)}: confira e conclua (F2)")
 
     def _venda_aberta(self) -> int | None:
         if self.vendo:
@@ -2142,7 +2148,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         devolvido = round(sum(d["valor"] for d in valendo), 2)
         dinheiro = round(sum(d["a_devolver"] for d in valendo), 2)
         abatido = round(sum(d["abatido"] for d in valendo), 2)
-        j = Janela(self.app, f"Devoluções — venda {v['id']}", "1080x380")
+        j = Janela(self.app, f"Devoluções — venda {_numero(v)}", "1080x380")
         j.AJUDA = "devolucao"
         j.barra([("↶ Estornar devolução (Shift+F2)", lambda: self.estornar_devolucao(j), "estornar"),
                  ("⊘ Cancelar", lambda: self.estornar_devolucao(j, cancelar=True), "cancelar"),
@@ -2352,7 +2358,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         """Barra de status: operador, caixa deste computador e o registro aberto."""
         if not hasattr(self, "rotulo_status"):
             return
-        registro = f"Venda nº {self.vendo['id']}" if self.vendo else "Venda nova"
+        registro = f"Venda nº {_numero(self.vendo)}" if self.vendo else "Venda nova"
         self.rotulo_status.config(text=f"Operador: {self.app.usuario}   ·   {self._texto_caixa}   ·   {registro}"
                                        f"   ·   {self.rotulo_qtd.cget('text')}")
 
@@ -2371,7 +2377,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             n = self.app.api.proximo_numero_venda()
         except ErroApi:
             n = None
-        self.rotulo_codigo.config(text=str(n) if n else "—")
+        self.rotulo_codigo.config(text=str(n) if n else "—", width=6)
 
     def _etiqueta_balanca(self, texto: str) -> bool:
         """Etiqueta de balança (13 dígitos começando com 2): acha o produto e lança peso ou valor como quantidade."""
@@ -2616,7 +2622,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if not self._so_na_nova():
             return False
         if self.concluida:
-            messagebox.showinfo("Venda", f"Esta venda já foi concluída (nº {self.concluida}).")
+            messagebox.showinfo("Venda", f"Esta venda já foi concluída (nº {numero_visivel(self.concluida)}).")
             return False
         if not self.terminar_edicao() or not lancar_digitado(self, self.campo_produto, "Venda"):
             return False
@@ -2684,6 +2690,8 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.descartar_rascunho()
         produto_ids = [p["id"] for p, *_r in self.itens]
         self.destroy()
+        if resp.get("aviso"):  # Tecnobyte desligado: a venda espera por ele
+            messagebox.showinfo("Venda", resp["aviso"], parent=self.app)
         self.app.venda_concluida(resp, self.orcamento, pedido["vendedor_id"], produto_ids)
         return True
 
@@ -2783,7 +2791,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         except ErroApi as e:
             messagebox.showerror("Abrir", str(e), parent=self)
             return False
-        self._carregar_na_nova(v, origem=None if self.orcamento else venda_id, aviso=f"Continuando o nº {venda_id}")
+        self._carregar_na_nova(v, origem=None if self.orcamento else venda_id, aviso=f"Continuando o nº {_numero(v)}")
         self._continuando = venda_id if v["situacao"] == "não concluída" else None
         if not self.orcamento:
             self.origem = importar_orcamento(self, v, self.itens)
@@ -2818,7 +2826,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         vendedor = self._vendedor_id()
         if not self.guardar(obs_extra=nota, aviso=False):
             return False
-        messagebox.showinfo("Venda pendente", f"A venda ficou pendente (nº {self.concluida}).\n{nota}.\n\n"
+        messagebox.showinfo("Venda pendente", f"A venda ficou pendente (nº {numero_visivel(self.concluida)}).\n{nota}.\n\n"
                             "Para concluir depois: 📋 Em aberto (F4). O valor informado não entrou no caixa.", parent=self.app)
         JanelaVenda(self.app, self.orcamento, vendedor_id=vendedor)
         return True
@@ -2845,7 +2853,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.concluida = resp["id"]
         self.descartar_rascunho()
         if aviso:
-            messagebox.showinfo("Guardar", f"Guardada com o nº {resp['id']}. Reabra em “📋 Em aberto”.", parent=self)
+            messagebox.showinfo("Guardar", f"Guardada com o nº {_numero(resp)}. Reabra em “📋 Em aberto”.", parent=self)
         self.destroy()
         return True
 
@@ -2898,8 +2906,8 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             messagebox.showerror("Venda", str(e), parent=self)
             return False
         self.vendo = v
-        self.title(f"Venda {v['id']} ({v['situacao']})" + (f" · feita às {v['hora']}" if v.get("hora") else ""))
-        self.rotulo_codigo.config(text=str(v["id"]))
+        self.title(f"Venda {_numero(v)} ({v['situacao']})" + (f" · feita às {v['hora']}" if v.get("hora") else ""))
+        self.rotulo_codigo.config(text=_numero(v), width=max(6, len(_numero(v))))
         self._situacao(v["situacao"])
         dia = v["data"].split("-")
         self.var_data.set("/".join(reversed(dia)) if len(dia) == 3 else v["data"])
@@ -3040,7 +3048,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         cliente = next((c for c in self.clientes if c["id"] == v.get("cliente_id")), None) if v.get("cliente_id") else None
         para = [(cliente["nome"], cliente["email"])] if cliente and cliente.get("email") else []
         empresa = (getattr(self.app, "prefs", None) or {}).get("empresa_nome", "")
-        return self.app.enviar_email(para, f"Pedido nº {v['id']}" + (f" — {empresa}" if empresa else ""),
+        return self.app.enviar_email(para, f"Pedido nº {_numero(v)}" + (f" — {empresa}" if empresa else ""),
                                      "Olá,\n\nSegue em anexo o seu pedido.\n\nObrigado pela preferência!", [arq])
 
     def salvar_pdf_como(self):
@@ -3059,7 +3067,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             messagebox.showinfo("Estornar", "Abra uma venda concluída (pela navegação ou Localizar) para estornar.",
                                 parent=self)
             return False
-        if not messagebox.askyesno("Estornar venda", f"Estornar a venda {v['id']} para corrigir?\nEla fica cancelada (o estoque "
+        if not messagebox.askyesno("Estornar venda", f"Estornar a venda {_numero(v)} para corrigir?\nEla fica cancelada (o estoque "
                                    "volta e as parcelas são excluídas) e os itens voltam para a tela; conclua de novo com F2.",
                                    parent=self):
             return False
@@ -3071,4 +3079,4 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self._maquininha(feito)
         v = self.app.api.venda(v["id"])
         self.nova()
-        return self._carregar_na_nova(v, origem=None, aviso=f"Corrigindo a venda nº {v['id']} (estornada): confira e conclua (F2)")
+        return self._carregar_na_nova(v, origem=None, aviso=f"Corrigindo a venda nº {_numero(v)} (estornada): confira e conclua (F2)")

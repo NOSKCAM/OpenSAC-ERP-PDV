@@ -91,8 +91,8 @@ def _transportes(cur, con, compras: dict[int, int]) -> None:
     mapa = {}
     for tid, compra, transp, modalidade, concluido in _linhas(cur, "SELECT ID, COMPRA_ID, TRANSP_ID, MODFRETE, CONCLUIDO FROM COMPRATRANSP ORDER BY ID"):
         if compra in compras:
-            mapa[tid] = con.execute("INSERT INTO compra_transportes (compra_id, modalidade, transportador_id, concluido, sac_id) VALUES (?,?,?,?,?)",
-                                    (compras[compra], modalidade, transportadoras.get(transp), int(concluido == 1), tid)).lastrowid
+            mapa[tid] = con.execute("INSERT INTO compra_transportes (id, compra_id, modalidade, transportador_id, concluido, sac_id) VALUES (?,?,?,?,?,?)",
+                                    (sc.numero(con, tid), compras[compra], modalidade, transportadoras.get(transp), int(concluido == 1), tid)).lastrowid
     for tid, forma, valor in _linhas(cur, "SELECT COMPRATRANSP_ID, FORMA, VALOR FROM COMPRATRANSPPAGTO ORDER BY ID"):
         if tid in mapa:
             con.execute("INSERT INTO pagamentos_transporte (transporte_id, forma, valor, origem) VALUES (?,?,?,'importado do SAC')",
@@ -102,12 +102,13 @@ def _transportes(cur, con, compras: dict[int, int]) -> None:
 def _contas_a_pagar(cur, con, compras: dict[int, int], faixa: tuple[int, int] | None = None, espelho: bool = False) -> int:
     fichas = dict(con.execute("SELECT sac_id, id FROM pessoas WHERE sac_id IS NOT NULL").fetchall())
     transportes = dict(con.execute("SELECT sac_id, id FROM compra_transportes WHERE sac_id IS NOT NULL").fetchall())
-    transporte_de = dict(_linhas(cur, "SELECT ID, TRANSPORTE_ID FROM CRP WHERE TRANSPORTE_ID IS NOT NULL")) if tem(cur, "CRP", "TRANSPORTE_ID") else {}
+    transporte_de = dict(_linhas(cur, "SELECT ID, TRANSPORTE_ID FROM CRP WHERE TRANSPORTE_ID IS NOT NULL"
+                                        + (f" AND ID BETWEEN {int(faixa[0])} AND {int(faixa[1])}" if faixa else ""))) if tem(cur, "CRP", "TRANSPORTE_ID") else {}
     donos = dict(con.execute("SELECT p.sac_id, f.id FROM fornecedores f JOIN pessoas p ON p.id = f.pessoa_id WHERE p.sac_id IS NOT NULL").fetchall())
     n = 0
     for (cid, compra, pessoa, parcela, emissao, venc, valor, juro, baixa, obs, doc, desc, cap, jp, origem) in _linhas(
             cur, "SELECT ID, COMPRA_ID, PESSOA_ID, NUMPARCELA, DATAEMISSAO, DATAVENCTO, VALOR, PERCJURO, DATABAIXA, OBS, NUMDOCTO, "
-                 "VALORDESCTO, CAPITALPAGO, JUROPAGO, ORIGEM_ID FROM CRP WHERE SENTIDO = 2"
+                 "VALORDESCTO, CAPITALPAGO, JUROPAGO, ORIGEM_ID FROM CRP WHERE SENTIDO + 0 = 2"  # + 0: o índice desse campo só atrapalha
                  + (f" AND ID BETWEEN {int(faixa[0])} AND {int(faixa[1])}" if faixa else "") + " ORDER BY ID"):
         if pessoa not in donos:
             if pessoa not in fichas:
@@ -130,8 +131,8 @@ def _devolucoes(cur, con, produtos) -> int:
         if aqui is None:
             continue
         estorno, obs = sc.tirar_estorno(_t(obs))
-        novo = con.execute("INSERT INTO devolucoes (venda_id, data, motivo, valor, abatido, a_devolver, usuario, sac_id) "
-                           "VALUES (?,?,?,?,0,?,'SAC',?)", (aqui[0], _d(data), obs, _n(total), _n(total), did)).lastrowid
+        novo = con.execute("INSERT INTO devolucoes (id, venda_id, data, motivo, valor, abatido, a_devolver, usuario, sac_id) "
+                           "VALUES (?,?,?,?,?,0,?,'SAC',?)", (sc.numero(con, did), aqui[0], _d(data), obs, _n(total), _n(total), did)).lastrowid
         if estorno:
             estornadas_aqui.append((novo,))
         for prod, qtd, preco in _linhas(cur, "SELECT V.PRODUTO_ID, D.QTD, V.TOTALVENDA / V.QTD FROM DEVVENDAITEM D "
@@ -151,19 +152,32 @@ def _devolucoes(cur, con, produtos) -> int:
             if prod in produtos:
                 itens[produtos[prod]] = itens.get(produtos[prod], 0) + _n(qtd)
         if aqui and itens:
-            con.execute("INSERT OR IGNORE INTO devolucoes_abertas (venda_id, data, motivo, itens, usuario, sac_id) VALUES (?,?,?,?,'SAC',?)",
-                        (aqui[0], _d(data), _t(obs), json.dumps([[p, q] for p, q in itens.items()]), did))
+            con.execute("INSERT OR IGNORE INTO devolucoes_abertas (id, venda_id, data, motivo, itens, usuario, sac_id) VALUES (?,?,?,?,?,'SAC',?)",
+                        (sc.numero(con, did), aqui[0], _d(data), _t(obs), json.dumps([[p, q] for p, q in itens.items()]), did))
     return n
+
+
+def _inventario_aberto(cur, con, produtos, iid: int, data, obs) -> int:
+    """Ligado ao Tecnobyte: a contagem em andamento lá aparece aqui, com o que já foi contado."""
+    con.execute("INSERT INTO inventarios (id, data, descricao, situacao, sac_id) VALUES (?,?,?,'aberto',?)", (iid, _d(data), _t(obs) or f"Inventário {iid}", iid))
+    for prod, qtd in _linhas(cur, f"SELECT PRODUTO_ID, QTD FROM INVENTARIOITEM WHERE INVENTARIO_ID = {int(iid)}"):
+        if prod in produtos:
+            con.execute("INSERT OR IGNORE INTO itens_inventario (inventario_id, produto_id, esperado, contado) SELECT ?, id, estoque, ? FROM produtos WHERE id = ?",
+                        (iid, _n(qtd), produtos[prod]))
+    return 1
 
 
 def _inventarios(cur, con, produtos, log) -> int:
     n = abertos = 0
     for iid, data, obs, situacao, quando in _linhas(cur, "SELECT ID, DATAEMISSAO, OBS, SITUACAO, DATAHORACONCLUSAO FROM INVENTARIO ORDER BY ID"):
         if situacao != 2:
-            abertos += 1
+            if sc.numero(con, iid):
+                n += _inventario_aberto(cur, con, produtos, iid, data, obs)
+            else:
+                abertos += 1
             continue
-        novo = con.execute("INSERT INTO inventarios (data, descricao, situacao, resumo, concluido_em, sac_id) VALUES (?,?,'concluido','importado do SAC',?,?)",
-                           (_d(data), _t(obs) or f"Inventário {iid}", quando.isoformat(timespec="microseconds") if quando else None, iid)).lastrowid
+        novo = con.execute("INSERT INTO inventarios (id, data, descricao, situacao, resumo, concluido_em, sac_id) VALUES (?,?,?,'concluido','importado do SAC',?,?)",
+                           (sc.numero(con, iid), _d(data), _t(obs) or f"Inventário {iid}", quando.isoformat(timespec="microseconds") if quando else None, iid)).lastrowid
         for prod, qtd, dif in _linhas(cur, f"SELECT PRODUTO_ID, QTD, DIFERENCA FROM INVENTARIOITEM WHERE INVENTARIO_ID = {int(iid)}"):
             if prod in produtos:
                 con.execute("INSERT OR IGNORE INTO itens_inventario (inventario_id, produto_id, esperado, contado, ajuste) VALUES (?,?,?,?,?)",
@@ -186,8 +200,8 @@ def _conferencias(cur, con, produtos) -> int:
         v, c = aqui["vendas"].get(venda), aqui["compras"].get(compra)
         if v is None and c is None:
             continue
-        novo = con.execute("INSERT INTO conferencias (data, venda_id, compra_id, situacao, concluida_em, usuario, observacoes, sac_id) VALUES (?,?,?,?,?,?,?,?)",
-                           (_d(data), v, c, "concluida" if situacao == 2 else "aberta", quando.isoformat(sep=" ", timespec="seconds") if quando else None,
+        novo = con.execute("INSERT INTO conferencias (id, data, venda_id, compra_id, situacao, concluida_em, usuario, observacoes, sac_id) VALUES (?,?,?,?,?,?,?,?,?)",
+                           (sc.numero(con, cid), _d(data), v, c, "concluida" if situacao == 2 else "aberta", quando.isoformat(sep=" ", timespec="seconds") if quando else None,
                             _t(login), _t(obs), cid)).lastrowid
         for ordem, (prod, origem, conferida) in enumerate(_linhas(
                 cur, f"SELECT PRODUTO_ID, QTD_ORIGEM, QTD_CONFERIDA FROM CONFMERCADORIAITEM WHERE CONFMERCADORIA_ID = {int(cid)} ORDER BY ID")):
@@ -221,7 +235,7 @@ def _orcamentos(cur, con, clientes, produtos, espelho: bool = False) -> int:
 def importar_movimentos(fb, con, clientes: dict[int, int], produtos: dict[int, int], log: list[str], espelho: bool = False) -> dict:
     """Cada parte só entra se aqui ainda estiver vazia."""
     cur = fb.cursor()
-    r = {"promocoes": importar_promocoes(cur, con, produtos)}
+    r = {"promocoes": importar_promocoes(cur, con, produtos) if _vazia(con, "promocoes") else 0}
     compras: dict[int, int] = {}
     if _vazia(con, "compras"):
         compras = _compras(cur, con, produtos)

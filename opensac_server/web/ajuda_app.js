@@ -15,7 +15,8 @@ const AJUDA_APP = {
     "Toque na ferramenta que precisa. As que mudam muita coisa de uma vez pedem confirmação antes.",
     "Alterar vários produtos: escolha o grupo ou o fabricante e veja quantos entram antes de alterar.",
     "Importar de planilha: salve no Excel como CSV, escolha o arquivo e confira a prévia. Só grava quando tocar em Importar.",
-    "Importar extrato: baixe o arquivo OFX no site do banco e marque o que quer trazer."],
+    "Importar extrato: baixe o arquivo OFX no site do banco e marque o que quer trazer.",
+    "Trabalhar junto com o Tecnobyte, Mão dupla: o que você faz no app é gravado no Tecnobyte, com a mesma sequência de números. Com o computador dele desligado, a venda espera e entra sozinha depois."],
     ["Faça um backup antes de zerar estoque ou mudar muitos preços.", "Só aparece o que o seu usuário pode usar."]],
   vender: ["Vender", "Fazer uma venda pelo celular, como no caixa.", [
     "Escolha o vendedor.",

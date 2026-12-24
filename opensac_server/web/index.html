@@ -96,6 +96,7 @@
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; background:var(--marca-clara); color:var(--marca-escura); }
   .faixa-tecnobyte { margin:8px 16px 0; font-size:13px; color:var(--suave); }
   .faixa-tecnobyte.erro { color:var(--erro); }
+  .link-faixa { border:0; background:none; padding:10px 4px; margin:-10px 0; font:inherit; font-weight:700; color:var(--acento); text-decoration:underline; }
   .tag.alerta { background:color-mix(in srgb, var(--alerta) 15%, transparent); color:var(--alerta); }
   .tag.erro { background:color-mix(in srgb, var(--erro) 15%, transparent); color:var(--erro); }
   .vazio { color:var(--suave); padding:22px 14px; text-align:center; }
@@ -545,7 +546,7 @@ async function carregarVendas() {
     const total = validas.reduce((s, v) => s + (v.total || 0), 0);
     $("totalVendas").innerHTML = `<h2 class="num">${tudo ? `${vendas.length > mostrar ? "Últimas " + mostrar : vendas.length} ${vendas.length === 1 ? "venda" : "vendas"}` : `${validas.length} concluídas · ${brl(total)}`}</h2>`;
     $("listaVendas").innerHTML = vendas.length ? (emTabela() ? grade("vendas", vendas.slice(0, mostrar)) : '<div class="lista">' + vendas.slice(0, mostrar).map((v) => `
-      <button class="item" data-venda="${v.id}"><div class="meio"><div class="titulo">Nº ${v.id} · ${esc(v.cliente || "Consumidor final")}</div>
+      <button class="item" data-venda="${v.id}"><div class="meio"><div class="titulo">Nº ${v.numero || v.id} · ${esc(v.cliente || "Consumidor final")}</div>
         <div class="sub">${dataBr(v.data)}${v.hora ? " " + esc(v.hora.slice(0, 5)) : ""}${v.vendedor ? " · " + esc(v.vendedor) : ""}</div></div>
         <div class="lado"><div class="num"><b>${brl(v.total)}</b></div>${situacao(v.situacao)}</div></button>`).join("") + "</div>")
       + (tudo && vendas.length > mostrar ? '<button class="botao sec" data-vermais>Mostrar mais</button>' : verMais(vendas.length))
@@ -565,6 +566,7 @@ async function verVenda(id, voltar) {
     }
     try {
       const v = await api("/api/vendas?id=" + id);
+      if (v.numero && String(v.numero) !== String(id)) f.querySelector("h3").textContent = "Venda nº " + v.numero;
       f.querySelector(".corpo").innerHTML = `
         <p class="sub">${dataBr(v.data)}${v.hora ? " às " + esc(v.hora) : ""} · ${esc((v.cliente && v.cliente.nome) || "Consumidor final")} ${situacao(v.situacao)}</p>
         <div class="lista">${(v.itens || []).map((i) => `
@@ -897,12 +899,13 @@ async function abrirPedido() {
         carrinho.itens.clear(); atualizarCarrinho(); delete vendaAtual.pedCli; delete vendaAtual.pedObs; delete vendaAtual.extras; delete vendaAtual.tabela;
         if (abaAtual === "vender") { desenharItens(); mostrarNumeroVenda(); }
         for (const k of ["produtos", "clientes"]) delete cache[k];
-        f.querySelector(".corpo").innerHTML = `<p class="vazio"><b>${titulo} · nº ${r.id}.</b><br>Total ${brl(r.total)}
+        f.querySelector(".corpo").innerHTML = `<p class="vazio"><b>${titulo} · nº ${r.numero || r.id}.</b><br>Total ${brl(r.total)}
           ${r.troco ? `<br><span class="grande">Troco ${brl(r.troco)}</span>` : ""}
+          ${r.aviso ? "<br>" + esc(r.aviso) : ""}
           ${corpo.pendente ? "<br>Para concluir depois, abra a venda no computador (Em aberto, F4). O valor informado não entrou no caixa." : ""}</p>
           <div class="pilha"><div class="duas"><button class="botao sec" id="pdfPed">PDF / compartilhar</button><button class="botao sec" id="impPed">Imprimir</button></div>
           <button class="botao" id="okPed">Pronto</button></div>`;
-        f.querySelector("#impPed").onclick = () => imprimir("/api/vendas/pdf?id=" + r.id, `${titulo} nº ${r.id}`);
+        f.querySelector("#impPed").onclick = () => imprimir("/api/vendas/pdf?id=" + r.id, `${titulo} nº ${r.numero || r.id}`);
         f.querySelector("#okPed").onclick = fecharFolha;
         if (!corpo.orcamento) perguntarRepor(vendidos);
         f.querySelector("#pdfPed").onclick = () => baixar("/api/vendas/pdf?id=" + r.id, `venda-${r.id}.pdf`).catch((e) => avisar(e.message));
@@ -1719,18 +1722,73 @@ async function carregarEu() {
 const SEM_TECNOBYTE = ["conferencia", "vender", "inventario", "devolucao", "boletos", "listas"];  // telas que servem para gravar
 function mostrarTecnobyte() {
   const t = eu.tecnobyte, faixa = $("faixaTecnobyte");
+  if (!t && eu.mao_dupla) return mostrarMaoDupla(eu.mao_dupla, faixa);
   document.querySelector('[data-aba="vender"]').hidden = !!t;
   faixa.hidden = !t;
   if (!t) return;
   const quando = t.atualizado_em ? new Date(t.atualizado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   faixa.classList.toggle("erro", !!t.erro);
   faixa.textContent = !t.pronta ? "Preparando a cópia do Tecnobyte… " + (t.erro || t.progresso || "")
-    : t.erro ? `Sem ligação com o Tecnobyte. Dados de ${quando}.` : `Dados do Tecnobyte, lidos em ${quando}. Só consulta.`;
+    : t.erro ? `Sem ligação com o Tecnobyte. Dados de ${quando}.` : `Dados do Tecnobyte, lidos em ${quando}. ${t.na_hora ? "O que mudar lá aparece aqui sozinho. " : ""}Só consulta.`;
 }
-setInterval(async () => {
-  if (!eu.tecnobyte || document.hidden || !token) return;
-  try { const novo = (await api("/api/eu")).tecnobyte; if (novo && eu.tecnobyte && novo.atualizado_em !== eu.tecnobyte.atualizado_em) { for (const k in cache) delete cache[k]; if (abaAtual === "inicio" && !document.querySelector(".folha")) irPara("inicio"); } eu.tecnobyte = novo; mostrarTecnobyte(); } catch (e) { /* tenta na próxima */ }
-}, 60000);
+// Mão dupla: o app vende e altera normalmente; a faixa só aparece quando há algo a avisar.
+function mostrarMaoDupla(t, faixa) {
+  const n = t.esperando, espera = n ? ` ${n} venda${n > 1 ? "s" : ""} esperando para entrar nele.` : "";
+  faixa.classList.toggle("erro", !!t.erro);
+  faixa.textContent = !t.pronta ? "Preparando a ligação com o Tecnobyte… " + (t.erro || t.progresso || "")
+    : t.erro ? `Sem ligação com o Tecnobyte: dá para vender, mas não para alterar.${espera}` : n ? `Tecnobyte:${espera}` : "";
+  faixa.hidden = !faixa.textContent;
+}
+// O que muda no Tecnobyte aparece sozinho: o servidor segura o pedido e responde assim que algo muda (poucos pedidos, resposta na hora).
+const SO_OLHAR = ["inicio", "vendas", "produtos", "clientes", "contas", "caixa", "compras", "fornecedores", "promocoes", "telefones", "cheques", "cartoes", "saidas", "banco", "tabelas", "usuarios"];
+let novidadeEsperando = false;
+function telaOcupada() {  // com ficha aberta ou algo digitado, não troca a tela por baixo da pessoa
+  const foco = document.activeElement;
+  return !!$("camadaFolha").firstChild || !!document.querySelector("dialog[open]") || !!(foco && foco.closest("#conteudo") && foco.matches("input,select,textarea"))
+    || [...$("conteudo").querySelectorAll("input")].some((c) => ["text", "search", "number", "date"].includes(c.type) && c.value !== c.defaultValue);
+}
+function mostrarNovidade() {
+  if (!novidadeEsperando || document.hidden || !token) return;
+  if (!SO_OLHAR.includes(abaAtual)) { novidadeEsperando = false; return; }  // ao abrir uma lista ela já vem nova
+  if (telaOcupada()) {
+    const faixa = $("faixaTecnobyte");
+    if (!faixa.querySelector("button")) faixa.insertAdjacentHTML("beforeend", ' <button type="button" class="link-faixa">Tem novidade: atualizar</button>');
+    faixa.querySelector("button").onclick = () => { fecharFolha(); novidadeEsperando = false; irPara(abaAtual); mostrarTecnobyte(); };
+    return;
+  }
+  novidadeEsperando = false;
+  const altura = window.scrollY, aba = abaAtual, ate = Date.now() + 3000;
+  $("conteudo").style.minHeight = $("conteudo").offsetHeight + "px";
+  irPara(aba); mostrarTecnobyte();
+  const voltar = () => {  // a lista volta na mesma altura em que a pessoa estava
+    const pronta = !$("conteudo").querySelector(":scope > .vazio:only-child");
+    if (aba === abaAtual && !pronta && Date.now() < ate) { setTimeout(voltar, 60); return; }
+    $("conteudo").style.minHeight = "";
+    if (aba === abaAtual) window.scrollTo(0, altura);
+  };
+  setTimeout(voltar, 60);
+}
+setInterval(mostrarNovidade, 1500);
+(async function ouvirTecnobyte() {
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  let versao = "";
+  for (;;) {
+    const antes = eu.tecnobyte || eu.mao_dupla;
+    if (!token || !antes || document.hidden) { await esperar(2000); continue; }
+    const comecou = Date.now();
+    try {
+      let nova = null;
+      if (antes.pronta) try { nova = (await chamarApi("/api/tecnobyte/novidade?versao=" + encodeURIComponent(versao), {})).versao; } catch (e) { /* servidor de versão anterior: pergunta de minuto em minuto */ }
+      if (nova === null) await esperar(antes.pronta ? 60000 : 10000);
+      const novo = await chamarApi("/api/eu", {}), agora = novo.tecnobyte || novo.mao_dupla;
+      if (!eu.tecnobyte && !eu.mao_dupla) continue;  // saiu enquanto esperava
+      eu.tecnobyte = novo.tecnobyte; eu.mao_dupla = novo.mao_dupla; mostrarTecnobyte();
+      if (nova !== null) versao = nova;
+      if (agora && antes && (agora.mudou_em || agora.atualizado_em) !== (antes.mudou_em || antes.atualizado_em)) { for (const k in cache) delete cache[k]; novidadeEsperando = true; mostrarNovidade(); }
+    } catch (e) { await esperar(15000); }
+    await esperar(Math.max(0, 1500 - (Date.now() - comecou)));
+  }
+})();
 
 /* ---------- fora do horário ---------- */
 function mostrarBloqueio(texto) {
@@ -2116,13 +2174,16 @@ const DIAS_CURTO = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 async function telaUsuarios() {
   carregando();
   try {
-    const { usuarios } = await api("/api/usuarios");
+    const { usuarios, do_tecnobyte: deLa = [] } = await api("/api/usuarios");
     $("conteudo").innerHTML = `<p class="sub">Toque no usuário para alterar, trocar a senha, escolher os horários do app e liberar fora do horário.</p>
       <button class="botao" id="usNovo" style="margin-bottom:10px">Novo usuário</button>
       <div class="lista">${usuarios.map((u) => `<button class="item" data-u="${esc(u.login)}"><div class="meio">
         <div class="titulo">${esc(u.nome || u.login)}</div><div class="sub">${esc(u.login)} · ${esc(u.papel)}${u.ativo ? "" : " · desativado"}</div></div>
-        <span aria-hidden="true">›</span></button>`).join("")}</div>`;
+        <span aria-hidden="true">›</span></button>`).join("")}</div>
+      ${deLa.length ? `<h2>Usuários do Tecnobyte sem acesso aqui</h2><p class="sub">A senha de lá não vem junto. Toque para criar o acesso e escolher uma senha.</p>
+      <div class="lista">${deLa.map((n) => `<button class="item" data-dela="${esc(n)}"><div class="meio"><div class="titulo">${esc(n)}</div><div class="sub">Criar acesso</div></div><span aria-hidden="true">›</span></button>`).join("")}</div>` : ""}`;
     $("usNovo").onclick = () => fichaUsuario(null);
+    $("conteudo").querySelectorAll("[data-dela]").forEach((b) => b.onclick = () => fichaUsuario(null, b.dataset.dela));
     $("conteudo").querySelectorAll("[data-u]").forEach((b) => b.onclick = () =>
       fichaAcesso(usuarios.find((u) => u.login === b.dataset.u)));
   } catch (e) { falhou(e); }
@@ -2272,6 +2333,7 @@ const GRUPOS_CONFIG = [
     ["pix_conta_id", "Conta que recebe PIX, depósito e transferência", CONTAS_PIX],
     ["cartao_por_bandeira", "Taxa e prazo diferentes para cada bandeira (Visa, Master…)"], ["cartao_taxa_op_debito", "Taxa da maquininha no débito (%)"],
     ["cartao_taxa_op_credito", "Taxa da maquininha no crédito (%)"]]],
+  ["Servidor", [["servidor_bandeja", "Ícone do servidor perto do relógio do Windows"]]],
   ["Notificações", [["notificacao_hora_resumo", "Hora do aviso “Contas do dia” (HH:MM)"]]],
   ["Backup", [["backup_automatico", "Backup automático diário"], ["backup_hora", "Hora do backup (HH:MM)"],
     ["backup_manter", "Quantas cópias guardar"], ["backup_sugerir_ao_sair", "Sugerir backup ao sair"], ["backup_criptografado", "Backup com senha (guarde a senha antes, em Ferramentas)"],
@@ -2298,7 +2360,7 @@ async function telaConfig() {
     const extra = { "Cartões e PIX": '<button class="botao sec" id="cfgBandeiras" style="margin:10px 0">Bandeiras do cartão (Visa, Master…)</button>', Backup: pode("configuracoes:editar") ? '<button class="botao sec" id="cfgBackup" style="margin:10px 0">Fazer backup agora (no servidor)</button>' + (liga(cfg.backup_tecnobyte) ? '<button class="botao sec" id="cfgBackupCompleto" style="margin:0 0 10px">Backup completo: OpenSAC e Tecnobyte</button>' : "") + '<p class="sub" id="cfgBackupInfo"></p>' : "" };
     $("conteudo").innerHTML = (semServidor() ? '<p class="sub">As configurações desta loja. A cor e a letra ficam em Aparência.</p>' : '<p class="sub">Estas são as configurações do servidor da loja: valem para todos os computadores e celulares, '
       + 'iguais às Configurações gerais do programa no computador. O que é só deste celular fica em Aparência.</p>')
-      + GRUPOS_CONFIG.filter(([t]) => !(semServidor() && t === "Backup")).map(([titulo, itens]) => `<h2>${titulo}</h2>${NOTAS[titulo] ? `<p class="sub">${NOTAS[titulo]}</p>` : ""}<div class="lista" style="padding:2px 14px 12px">` +
+      + GRUPOS_CONFIG.filter(([t]) => !(semServidor() && ["Backup", "Servidor"].includes(t))).map(([titulo, itens]) => `<h2>${titulo}</h2>${NOTAS[titulo] ? `<p class="sub">${NOTAS[titulo]}</p>` : ""}<div class="lista" style="padding:2px 14px 12px">` +
       itens.filter(([k]) => k in cfg).map(([k, r, opcoes]) => opcoes
         ? `<label class="campo" for="cfg_${k}">${r}</label><select class="campo-ent" id="cfg_${k}" data-cfg="${k}">${opcoes.map(([v, t]) =>
             `<option value="${v}" ${String(cfg[k]) === v ? "selected" : ""}>${t}</option>`).join("")}</select>`

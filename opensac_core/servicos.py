@@ -1,5 +1,6 @@
 """Regras de negócio do OpenSAC-Core: acesso, cadastros, vendas, compras e financeiro."""
 import hashlib
+import heapq
 import hmac
 import os
 import re
@@ -492,6 +493,7 @@ def registrar_venda(con, cliente_id, itens, data=None, orcamento=False, parcelas
     from opensac_core import bancario, cartoes
     do_cartao = cartoes.conferir_dados(con, cartao, forma, parcelas) if not orcamento else None
     sac_id = _liberar_numero(con, numero)
+    numero = numero or _numero_novo(con, orcamento and not pendente)
     cur = con.execute(
         "INSERT INTO vendas (id, sac_id, cliente_id, data, total, orcamento, chave, vendedor_id, observacoes, forma_pagamento, "
         "recebido, troco, desconto, taxa, pendente, tabela_preco_id, bandeira_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -523,6 +525,23 @@ def registrar_venda(con, cliente_id, itens, data=None, orcamento=False, parcelas
         con.execute("UPDATE vendas SET convertido_em = ? WHERE id = ?", (venda_id, origem_id))
     con.commit()
     return venda_id
+
+
+ESPERANDO, ORCAMENTO_DE_LA = 800_000_000, 900_000_000  # faixas da mão dupla (opensac_vault/esperando.py e espelho.py)
+
+
+def numero_visivel(venda_id: int | None) -> str:
+    """O número como a pessoa vê. Na mão dupla com o Tecnobyte os orçamentos e as vendas esperando usam outra faixa por dentro:
+    o orçamento aparece com o número que tem lá; a venda que ainda espera, como provisória."""
+    if not venda_id or venda_id <= ESPERANDO:
+        return str(venda_id or "")
+    return str(venda_id - ORCAMENTO_DE_LA) if venda_id > ORCAMENTO_DE_LA else f"{venda_id - ESPERANDO} (provisório)"
+
+
+def _numero_novo(con, orcamento: bool = False) -> int | None:
+    """Na mão dupla com o Tecnobyte, o número que ele daria à próxima venda. Fora dela, None: o próximo daqui."""
+    proximo = getattr(con, "proximo_numero", None)
+    return proximo(bool(orcamento)) if proximo else None
 
 
 def _liberar_numero(con, numero: int | None) -> int | None:
@@ -641,10 +660,11 @@ def _gravar_venda_dividida(con, partes, cliente_id, data, total, desconto, linha
     recebido = round(sum(p["recebido"] + p["taxa"] for p in partes), 2)
     troco = round(sum(p["troco"] for p in partes), 2)
     sac_id = _liberar_numero(con, mesmo_numero)
+    numero_venda = mesmo_numero or _numero_novo(con)
     venda_id = con.execute(
         "INSERT INTO vendas (id, sac_id, cliente_id, data, total, orcamento, chave, vendedor_id, observacoes, forma_pagamento, "
         "recebido, troco, desconto, taxa, pendente, tabela_preco_id) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, 'varias', ?, ?, ?, ?, 0, ?)",
-        (mesmo_numero, sac_id, cliente_id, data, total, chave or None, vendedor_id, observacoes or None, recebido, troco, desconto, taxa,
+        (numero_venda, sac_id, cliente_id, data, total, chave or None, vendedor_id, observacoes or None, recebido, troco, desconto, taxa,
          tabela_id or None)).lastrowid
     _gravar_acrescimos(con, venda_id, extras or {})
     if caixa_id:
@@ -866,7 +886,8 @@ def filtro_de_movimento(campo: str, texto: str, de: str, ate: str, *, tabela: st
     elif campo not in ("", "produto", "vendedor", "forma"):
         raise ErroNegocio(f"filtro desconhecido: {campo}")
     elif texto.isdigit():
-        onde.append(f"{tabela}.id = ?"); args.append(int(texto))
+        numeros = [int(texto)] + ([ESPERANDO + int(texto), ORCAMENTO_DE_LA + int(texto)] if tabela == "v" and int(texto) < ESPERANDO else [])
+        onde.append(f"{tabela}.id IN ({', '.join('?' * len(numeros))})"); args += numeros
     elif texto and pessoa:
         onde.append(pessoa); args += [_parecido(texto)] * pessoa.count("?")
     for valor, sinal in ((de, ">="), (ate, "<=")):
@@ -910,14 +931,22 @@ def listar_vendas(con, limite: int = 200, texto: str = "", de: str = "", ate: st
                                      formas="(v.forma_pagamento IN ({}) OR v.id IN (SELECT venda_id FROM pagamentos_venda WHERE forma IN ({})))")
     filtros += onde
     args += mais
-    onde = ("WHERE " + " AND ".join(filtros)) if filtros else ""
-    linhas = con.execute(
+    sql = (
         "SELECT v.id, v.data, v.hora, v.total, v.orcamento, v.estornada, v.convertido_em, v.pendente, v.forma_pagamento, COALESCE(c.nome, '') cliente, "
         "COALESCE(vd.nome, '') vendedor, COALESCE(c.localidade, '') localidade, "
         "(SELECT COALESCE(SUM(d.valor), 0) FROM devolucoes d WHERE d.venda_id = v.id AND d.estornada = 0) devolvido "
         "FROM vendas v LEFT JOIN clientes c ON c.id = v.cliente_id LEFT JOIN vendedores vd ON vd.id = v.vendedor_id "
-        f"{onde} ORDER BY v.id DESC LIMIT ?", (*args, limite)).fetchall()
-    return [{"id": l["id"], "data": l["data"], "hora": l["hora"] or "", "total": l["total"], "cliente": l["cliente"], "vendedor": l["vendedor"],
+        "{} ORDER BY v.id DESC LIMIT ?")
+
+    def buscar(*faixa: str) -> list:
+        partes = [*filtros, *faixa]
+        return con.execute(sql.format(("WHERE " + " AND ".join(partes)) if partes else ""), (*args, limite)).fetchall()
+    if (con.execute("SELECT MAX(id) FROM vendas").fetchone()[0] or 0) <= ESPERANDO:
+        linhas = buscar()
+    else:  # mão dupla: os orçamentos e as vendas esperando têm outra faixa de números; entram na lista pela data
+        linhas = list(heapq.merge(buscar(f"v.id <= {ESPERANDO}"), buscar(f"v.id > {ESPERANDO} AND v.id <= {ORCAMENTO_DE_LA}"),
+                                  buscar(f"v.id > {ORCAMENTO_DE_LA}"), key=lambda l: (l["data"], l["hora"] or ""), reverse=True))[:limite]
+    return [{"id": l["id"], "numero": numero_visivel(l["id"]), "data": l["data"], "hora": l["hora"] or "", "total": l["total"], "cliente": l["cliente"], "vendedor": l["vendedor"],
              "localidade": l["localidade"], "forma": FORMAS_PAGAMENTO.get(l["forma_pagamento"] or "", ""),
              "situacao": situacao_venda(l), "devolvido": l["devolvido"]} for l in linhas]
 
@@ -944,6 +973,7 @@ def obter_venda(con, venda_id: int) -> dict:
     venda = {k: v[k] for k in ("id", "data", "total", "cliente_id", "vendedor_id", "vendedor", "observacoes",
                                "recebido", "troco", "desconto", "taxa", "convertido_em", "pendente", "tabela_preco_id",
                                "frete", "seguro", "despesas")}
+    venda["numero"] = numero_visivel(venda_id)
     venda["forma"] = FORMAS_PAGAMENTO.get(v["forma_pagamento"] or "", "")
     venda["situacao"] = situacao_venda(v)
     venda["pagamentos"] = pagamentos_da_venda(con, venda_id) if not v["orcamento"] else []
@@ -982,6 +1012,10 @@ def navegar_venda(con, atual: int | None, direcao: str, so: tuple[str, list] = (
     if direcao not in consultas:
         raise ErroNegocio(f"direção inválida: {direcao}")
     sql, args = consultas[direcao]
+    # mão dupla: os orçamentos têm outra faixa de números; quem está nas vendas anda nas vendas, quem está neles anda neles
+    if direcao in ("ultima", "anterior", "proxima"):
+        nos_orcamentos = (atual or 0) > ORCAMENTO_DE_LA
+        sql += f" AND v.id {'>' if nos_orcamentos else '<='} {ORCAMENTO_DE_LA}"
     return con.execute(sql + (f" AND {so[0]}" if so[0] else ""), (*args, *so[1])).fetchone()[0]
 
 
@@ -1600,7 +1634,14 @@ def receber(con, titulo_id: int, valor: float) -> float:
     if novo_pago > row["valor"] + 0.001:
         raise ErroNegocio("pagamento maior que o saldo")
     quitado = int(novo_pago >= row["valor"] - 0.001)
+    if not quitado and getattr(con, "mesmo_numero", False):  # no Tecnobyte a conta não fica paga pela metade: o resto vira outra conta
+        from opensac_core import financeiro
+        financeiro.receber_titulo(con, titulo_id, valor, restante="restante")
+        return round(row["valor"] - novo_pago, 2)
     con.execute("UPDATE titulos SET pago = ?, quitado = ? WHERE id = ?", (novo_pago, quitado, titulo_id))
+    if quitado:
+        con.execute("UPDATE titulos SET data_recebimento = COALESCE(data_recebimento, ?), total_recebido = ?, forma_recebimento = COALESCE(forma_recebimento, 'dinheiro') WHERE id = ?",
+                    (date.today().isoformat(), novo_pago, titulo_id))
     con.commit()
     return round(row["valor"] - novo_pago, 2)
 
@@ -1609,7 +1650,7 @@ def estornar_pagamento(con, titulo_id: int) -> None:
     row = con.execute("SELECT id FROM titulos WHERE id = ?", (titulo_id,)).fetchone()
     if row is None:
         raise ErroNegocio("título não existe")
-    con.execute("UPDATE titulos SET pago = 0, quitado = 0 WHERE id = ?", (titulo_id,))
+    con.execute("UPDATE titulos SET pago = 0, quitado = 0, data_recebimento = NULL, total_recebido = 0, forma_recebimento = NULL WHERE id = ?", (titulo_id,))
     con.commit()
 
 

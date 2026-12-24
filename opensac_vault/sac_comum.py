@@ -95,6 +95,11 @@ def dia(v) -> date | None:
     return date.fromisoformat(str(v)[:10]) if v else None
 
 
+def numero(con, sac_id: int) -> int | None:
+    """Na ligação ao vivo o registro tem aqui o mesmo número de lá; na importação comum, o próximo livre."""
+    return sac_id if getattr(con, "mesmo_numero", False) else None
+
+
 def _valor(v):
     return Decimal(repr(round(v, 6))) if isinstance(v, float) else v
 
@@ -107,6 +112,7 @@ def inteira(quantidade: float) -> int:
 class Cursor:
     """Cursor do Firebird que manda número com vírgula como decimal exato (com float o driver corta centavo: 1,13 vira
     1,12), corta texto no tamanho do campo e gera o número do registro."""
+    vivo = False  # True: gravando no Tecnobyte em uso (opensac_vault/mao_dupla.py), só o que acabou de mudar
 
     def __init__(self, cur):
         self._cur = cur
@@ -139,6 +145,14 @@ class Cursor:
             if isinstance(v, str) and len(v) > tam.get(c, len(v)):
                 self.cortados[f"{tabela}.{c}"] = self.cortados.get(f"{tabela}.{c}", 0) + 1
         return {c: (v[:tam[c]] if isinstance(v, str) and c in tam else v) for c, v in dados.items()}
+
+    def mesmo(self, numero: int) -> int | None:
+        """Número para o registro novo: None = o próximo de lá. Ao vivo, o que ele já tem aqui (reservado lá)."""
+        return None
+
+    def so(self, tabela: str, coluna: str = "ID", liga: str = "WHERE") -> str:
+        """Final da consulta. Vazio = a tabela toda; ao vivo, só os registros que mudaram."""
+        return ""
 
     def novo_id(self, tabela: str) -> int:
         return self.um(f"SELECT NEXT VALUE FOR SQ_{tabela}_ID FROM RDB$DATABASE")

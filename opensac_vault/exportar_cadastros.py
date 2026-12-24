@@ -57,6 +57,33 @@ def _na_lista(cur: Cursor, tabela: str, nome, padrao: str | None = None) -> int 
     return cur.inserir(tabela, codigo=codigo, nome=nome, uuid=sc.uuid_longo())
 
 
+LISTAS = {"fabricante": "FABRICANTE", "grupo": "GRUPOPRODUTO", "grupo_pessoa": "GRUPOPESSOA", "profissao": "PROFISSAO", "localidade": "LOCALIDADE"}
+
+
+def exportar_listas(cur: Cursor, con, base) -> list[tuple[str, str]]:
+    """Mão dupla: fabricante, grupo, profissão... criado ou renomeado aqui. Devolve os excluídos, para sair depois que ninguém usar."""
+    antes, agora = ({r[0]: tuple(r) for r in c.execute("SELECT id, tipo, nome, uf FROM classificacoes")} for c in (base, con))
+    nomes = {x[1:3] for x in agora.values()}
+    sairam = [x[1:3] for i, x in antes.items() if x[1:3] not in nomes and x[1] in LISTAS]
+    for i, tipo, nome, uf in agora.values():
+        velho = antes.get(i)
+        if tipo not in LISTAS or (velho and velho[1:] == (tipo, nome, uf)):
+            continue
+        tabela = LISTAS[tipo]
+        if velho and velho[2] != nome and not cur.um(f"SELECT FIRST 1 ID FROM {tabela} WHERE UPPER(NOME) = UPPER(CAST(? AS VARCHAR(60)))", (nome,)):
+            cur.execute(f"UPDATE {tabela} SET NOME = ? WHERE NOME = ?", (nome[:cur.tamanhos(tabela)["NOME"]], velho[2]))
+        elif tipo == "localidade":
+            _localidade(cur, nome, uf)
+        else:
+            _na_lista(cur, tabela, nome)
+    return sairam
+
+
+def excluir_das_listas(fb, cur: Cursor, sairam: list[tuple[str, str]]) -> None:
+    for tipo, nome in sairam:  # se algo de lá ainda usa, o Tecnobyte não deixa e o nome volta na próxima leitura
+        sc.tentar(fb, cur, f"DELETE FROM {LISTAS[tipo]} WHERE NOME = ?", (nome,))
+
+
 def _localidade(cur: Cursor, nome, uf) -> int | None:
     if not nome:
         return None
@@ -313,12 +340,15 @@ def exportar_tabelas(cur: Cursor, con, base, produtos: dict[int, int]) -> dict[i
             nome = t["nome"][:10].strip()
             if cur.um("SELECT ID FROM TABELAPRECO WHERE NOME = ?", (nome,)):
                 nome = f"{nome[:7]}{t['id']}"[:10]
-            mapa[t["id"]] = cur.inserir("TABELAPRECO", nome=nome, coeficiente=coef, ativa=ativa, uuid=sc.uuid_longo(),
+            mapa[t["id"]] = cur.inserir("TABELAPRECO", cur.mesmo(t["id"]), nome=nome, coeficiente=coef, ativa=ativa, uuid=sc.uuid_longo(),
                                         codigo=cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM TABELAPRECO"))
             continue
         mapa[t["id"]] = t["id"]
         if any(not _igual(t[c], antes[c]) for c in ("nome", "ajuste_pct", "ativo")):
             cur.atualizar("TABELAPRECO", t["id"], nome=t["nome"], coeficiente=coef, ativa=ativa)
+    for tid in antigas.keys() - mapa.keys():  # excluída aqui
+        cur.execute("DELETE FROM TABELAPRECOPROD WHERE TABELAPRECO_ID = ?", (tid,))
+        cur.execute("DELETE FROM TABELAPRECO WHERE ID = ?", (tid,))
     consulta = "SELECT x.tabela_id, p.sac_id, x.preco, p.preco, x.produto_id FROM precos_tabela x JOIN produtos p ON p.id = x.produto_id"
     antes = {(t, s): (preco, normal) for t, s, preco, normal, _ in base.execute(consulta)}
     agora = {}
@@ -332,6 +362,62 @@ def exportar_tabelas(cur: Cursor, con, base, produtos: dict[int, int]) -> dict[i
     for (t, s) in antes.keys() - agora.keys():
         cur.execute("DELETE FROM TABELAPRECOPROD WHERE TABELAPRECO_ID = ? AND PRODUTO_ID = ?", (t, s))
     return mapa
+
+
+def exportar_cartoes(fb, cur: Cursor, con, base, log: list[str]) -> None:
+    """Bandeiras (com a taxa e o prazo, que lá ficam no plano de cartão) e operadoras criadas ou mudadas aqui."""
+    from opensac_vault.importar_sac import tabela_operadora
+    op = tabela_operadora(cur._cur)
+    antes, agora = ({r["id"]: dict(r) for r in c.execute("SELECT * FROM administradoras_cartao")} for c in (base, con))
+    for i, a in agora.items():
+        velho = antes.get(i)
+        if velho and velho["nome"] == a["nome"]:
+            continue
+        if velho:
+            nome = a["nome"][:cur.tamanhos(op)["NOMEUSUAL"]]
+            cur.execute(f"UPDATE {op} SET NOMEUSUAL = ? WHERE UPPER(COALESCE(NULLIF(TRIM(NOMEUSUAL), ''), NOME)) = UPPER(CAST(? AS VARCHAR(60)))", (nome, velho["nome"]))
+        else:
+            _operadora(cur, op, a["nome"])
+    for velho in (antes[i] for i in antes.keys() - agora.keys()):  # a de fábrica ou em uso fica lá; aqui ela só não aparece
+        sc.tentar(fb, cur, f"DELETE FROM {op} WHERE NOMEUSUAL = ? AND CNPJ LIKE 'SEM CNPJ%' AND ID NOT IN (SELECT {op}_ID FROM PLANOCARTAO)", (velho["nome"],))
+    antes, agora = ({r["id"]: dict(r) for r in c.execute("SELECT * FROM bandeiras_cartao")} for c in (base, con))
+    for velho in (antes[i] for i in antes.keys() - agora.keys()):
+        bid = cur.um("SELECT ID FROM BANDCARTAO WHERE NOME = ?", (velho["nome"],))
+        if bid and not sc.tentar(fb, cur, "DELETE FROM PLANOCARTAO WHERE BANDCARTAO_ID = ?", (bid,)):
+            continue
+        if bid:
+            sc.tentar(fb, cur, "DELETE FROM BANDCARTAO WHERE ID = ?", (bid,))
+    for i, b in agora.items():
+        velho = antes.get(i) or {"nome": b["nome"], "taxa_debito": 0, "taxa_credito": 0, "dias_debito": 0, "dias_credito": 0}
+        if i in antes and all(b[c] == velho[c] for c in velho if c in ("nome", "taxa_debito", "taxa_credito", "dias_debito", "dias_credito")):
+            continue
+        bid = cur.um("SELECT FIRST 1 ID FROM BANDCARTAO WHERE UPPER(NOME) = UPPER(CAST(? AS VARCHAR(60)))", (velho["nome"],))
+        if bid is None:
+            bid = cur.inserir("BANDCARTAO", codigo=cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM BANDCARTAO"), nome=b["nome"])
+        elif b["nome"] != velho["nome"]:
+            cur.atualizar("BANDCARTAO", bid, nome=b["nome"])
+        for qual, tipo, condicao in (("debito", 1, "= 1"), ("credito", 2, "<> 1")):
+            taxa, dias = round(float(b[f"taxa_{qual}"] or 0), 2), int(b[f"dias_{qual}"] or 0)
+            if (b[f"taxa_{qual}"], b[f"dias_{qual}"]) == (velho[f"taxa_{qual}"], velho[f"dias_{qual}"]):
+                continue
+            plano = cur.um(f"SELECT FIRST 1 ID FROM PLANOCARTAO WHERE ATIVO = 1 AND BANDCARTAO_ID = ? AND TIPOPAGTO {condicao} ORDER BY TIPOPAGTO, ID", (bid,))
+            if plano:
+                cur.atualizar("PLANOCARTAO", plano, perctaxa=taxa, prazoinicial=dias)
+            elif taxa or dias:
+                quem = con.execute("SELECT nome FROM administradoras_cartao WHERE ativo = 1 ORDER BY id LIMIT 1").fetchone()
+                if quem is None:
+                    log.append(f"bandeira {b['nome']}: sem administradora cadastrada, a taxa fica só no OpenSAC (lá ela pertence a uma administradora)")
+                    break
+                cur.inserir("PLANOCARTAO", bandcartao_id=bid, tipopagto=tipo, qtdparcelas=1, prazoinicial=dias, intervalo=0, perctaxa=taxa, ativo=1,
+                            **{f"{op}_id": _operadora(cur, op, quem[0])})
+
+
+def _operadora(cur: Cursor, op: str, nome: str) -> int:
+    achada = cur.um(f"SELECT FIRST 1 ID FROM {op} WHERE UPPER(NOMEUSUAL) = UPPER(CAST(? AS VARCHAR(60))) OR UPPER(NOME) = UPPER(CAST(? AS VARCHAR(60)))", (nome, nome))
+    if achada:
+        return achada
+    codigo = cur.um(f"SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM {op}")
+    return cur.inserir(op, codigo=codigo, nome=nome, nomeusual=nome, cnpj=f"SEM CNPJ {codigo}")
 
 
 def exportar_promocoes(cur: Cursor, con, produtos: dict[int, int], tabelas: dict[int, int]) -> int:

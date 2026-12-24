@@ -10,6 +10,7 @@ from datetime import date, datetime
 
 from opensac_core.dinheiro import reais
 from opensac_vault import sac_comum as sc
+from opensac_vault.importar_movimentos import ORCAMENTO_ESPELHO
 from opensac_vault.pacote_sac import contas_nossas
 from opensac_vault.sac_comum import NAO, SIM, Cursor
 
@@ -53,8 +54,8 @@ def exportar_contas(fb, cur: Cursor, con, pessoas: dict[int, int], compras: dict
     donos = _donos(con, pessoas)
     la = {r[0]: r[1:] for r in cur.linhas(
         "SELECT ID, PESSOA_ID, VALOR, DATAVENCTO, PERCJURO, DATABAIXA, VALORDESCTO, CAPITALPAGO, JUROPAGO, OBS, VENDA_ID, SENTIDO, ORIGEM_ID "
-        "FROM CRP WHERE TIPO <> 3")}
-    com_pagto = {r[0] for r in cur.linhas("SELECT CRP_ID FROM PAGTOCRP")}
+        f"FROM CRP WHERE TIPO <> 3{cur.so('CRP', liga='AND')}")}
+    com_pagto = {r[0] for r in cur.linhas(f"SELECT CRP_ID FROM PAGTOCRP{cur.so('CRP', 'CRP_ID')}")}
     vendas = {s: (e, i) for s, e, i in con.execute("SELECT sac_id, estornada, id FROM vendas WHERE sac_id IS NOT NULL")}
     titulos = con.execute("SELECT * FROM titulos ORDER BY id").fetchall()
     vivos = {t["sac_id"] for t in titulos if t["sac_id"]}
@@ -81,6 +82,7 @@ def exportar_contas(fb, cur: Cursor, con, pessoas: dict[int, int], compras: dict
             r["titulos_removidos"] += 1
 
     # 2) contas que já existem lá: só o que mudou; e as novas
+    papeis = {i: r for i, *r in cur.linhas(f"SELECT ID, NUMDOCTO, DATAEMISSAO FROM CRP{cur.so('CRP')}")} if cur.vivo else {}
     tam_obs = cur.tamanhos("CRP")["OBS"]
     das_vendas_novas = {i for i, in con.execute("SELECT t.id FROM titulos t JOIN _vendas_novas n ON n.id = t.origem_id WHERE t.tipo = 'receber'")}
     receber_agora = []
@@ -100,6 +102,12 @@ def exportar_contas(fb, cur: Cursor, con, pessoas: dict[int, int], compras: dict
                 muda["PESSOA_ID"] = dono
             if obs != ((velho[8] or "").strip() or None):
                 muda["OBS"] = obs
+            if muda or (crp in papeis and velho[4] is None):
+                documento, emissao = papeis.get(crp, (None, None))
+                if crp in papeis and (t["documento"] or None) != ((documento or "").strip() or None):
+                    muda["NUMDOCTO"] = t["documento"] or None
+                if crp in papeis and t["emissao"] and sc.dia(t["emissao"]) != emissao:
+                    muda["DATAEMISSAO"] = sc.dia(t["emissao"])
             if muda:
                 if campos["DATABAIXA"] is None and antes["DATABAIXA"] is not None:
                     _apagar_recebimento(cur, crp)
@@ -117,7 +125,7 @@ def exportar_contas(fb, cur: Cursor, con, pessoas: dict[int, int], compras: dict
                 log.append(f"conta {t['id']} sem pessoa ligada não foi exportada")
                 continue
             venda = con.execute("SELECT sac_id FROM vendas WHERE id = ?", (t["origem_id"],)).fetchone() if t["tipo"] == "receber" and t["origem_id"] else None
-            crp = cur.inserir("CRP", pessoa_id=dono, sentido=1 if t["tipo"] == "receber" else 2, tipo=1, numdocto=t["documento"] or None,
+            crp = cur.inserir("CRP", cur.mesmo(t["id"]), pessoa_id=dono, sentido=1 if t["tipo"] == "receber" else 2, tipo=1, numdocto=t["documento"] or None,
                               numparcela=t["parcela"], dataemissao=sc.dia(t["emissao"] or t["vencimento"]), obs=obs,
                               venda_id=venda[0] if venda else None, compra_id=compras.get(t["origem_id"]) if t["tipo"] == "pagar" else None,
                               **({"transporte_id": transportes[t["transporte_id"]]} if transportes.get(t["transporte_id"]) else {}),
@@ -158,9 +166,11 @@ def _ratear(total: float, pesos: list[float]) -> list[float]:
 
 def exportar_compras(fb, cur: Cursor, con, pessoas, produtos, meios, log: list[str]) -> tuple[dict[int, int], int]:
     donos = _donos(con, pessoas)["pagar"]
-    la = {r[0]: r[1] for r in cur.linhas("SELECT ID, CONCLUIDA FROM COMPRA")}
-    maior = max([*la, *(r[0] for r in con.execute("SELECT id FROM compras")), 0])
-    cur.execute(f"SET GENERATOR SQ_COMPRA_ID TO {int(maior)}")
+    la = {r[0]: r[1] for r in cur.linhas(f"SELECT ID, CONCLUIDA FROM COMPRA{cur.so('COMPRA')}")}
+    textos = {i: tuple((x or "").strip() for x in r) for i, *r in cur.linhas(f"SELECT ID, OBS, NUMNOTA FROM COMPRA{cur.so('COMPRA')}")}
+    if not cur.vivo:
+        maior = max([*la, *(r[0] for r in con.execute("SELECT id FROM compras")), 0])
+        cur.execute(f"SET GENERATOR SQ_COMPRA_ID TO {int(maior)}")
     mapa, n, sem_fornecedor = {}, 0, None
     tem_transporte = sc.tem(cur._cur, "COMPRATRANSP")
     ficam = {r[0] for r in con.execute("SELECT sac_id FROM compras WHERE sac_id IS NOT NULL AND estornada = 0")}
@@ -176,6 +186,8 @@ def exportar_compras(fb, cur: Cursor, con, pessoas, produtos, meios, log: list[s
     for c in con.execute("SELECT * FROM compras WHERE estornada = 0 ORDER BY id").fetchall():
         if c["sac_id"] in la and la[c["sac_id"]] == SIM:
             mapa[c["id"]] = c["sac_id"]
+            if (c["observacoes"] or "").strip() != textos[c["sac_id"]][0]:  # concluída: só a observação muda
+                cur.atualizar("COMPRA", c["sac_id"], obs=c["observacoes"] or None)
             continue
         fornecedor = donos.get(str(c["fornecedor_id"]))
         if fornecedor is None:
@@ -220,7 +232,7 @@ def exportar_compras(fb, cur: Cursor, con, pessoas, produtos, meios, log: list[s
 def _exportar_transportes(fb, cur: Cursor, con, pessoas, compras: dict[int, int], meios) -> None:
     """Transporte de cada compra: só regrava lá o que está diferente."""
     transportadoras = {t: pessoas.get(p) for t, p in con.execute("SELECT id, pessoa_id FROM transportadores")}
-    la = {r[0]: r[1:] for r in cur.linhas("SELECT COMPRA_ID, ID, TRANSP_ID, MODFRETE, CONCLUIDO FROM COMPRATRANSP")}
+    la = {r[0]: r[1:] for r in cur.linhas(f"SELECT COMPRA_ID, ID, TRANSP_ID, MODFRETE, CONCLUIDO FROM COMPRATRANSP{cur.so('COMPRA', 'COMPRA_ID')}")}
     vivos = set()
     for t in con.execute("SELECT * FROM compra_transportes ORDER BY id").fetchall():
         compra = compras.get(t["compra_id"])
@@ -233,7 +245,7 @@ def _exportar_transportes(fb, cur: Cursor, con, pessoas, compras: dict[int, int]
             if tuple(dados.values()) != tuple(la[compra][1:]):
                 cur.atualizar("COMPRATRANSP", sac, **dados)
         else:
-            sac = cur.inserir("COMPRATRANSP", compra_id=compra, **dados)
+            sac = cur.inserir("COMPRATRANSP", cur.mesmo(t["id"]), compra_id=compra, **dados)
         pagos = [(meios.get(p["forma"], 1), round(float(p["valor"]), 2))
                  for p in con.execute("SELECT forma, valor FROM pagamentos_transporte WHERE transporte_id = ? ORDER BY id", (t["id"],))]
         if pagos != [(f, round(float(v), 2)) for f, v in cur.linhas("SELECT FORMA, VALOR FROM COMPRATRANSPPAGTO WHERE COMPRATRANSP_ID = ? ORDER BY ID", (sac,))]:
@@ -255,6 +267,7 @@ def exportar_devolucoes(cur: Cursor, con, produtos, log: list[str]) -> int:
             cur.atualizar("DEVVENDA", sac, situacao=6, obs=sc.marcar_estorno(motivo))
         else:  # o cancelamento foi desfeito aqui
             cur.execute("UPDATE DEVVENDA SET SITUACAO = 4 WHERE ID = ? AND SITUACAO = 6", (sac,))
+            cur.execute("UPDATE DEVVENDA SET OBS = ? WHERE ID = ? AND OBS IS DISTINCT FROM CAST(? AS VARCHAR(80))", (motivo, sac, motivo))
     # as em aberto vão sempre do jeito que estão agora; concluída ou excluída aqui sai de lá (a concluída vai pela lista de baixo)
     for (sac,) in con.execute("SELECT sac_id FROM devolucoes_abertas WHERE sac_id IS NOT NULL").fetchall():
         cur.execute("DELETE FROM DEVVENDA WHERE ID = ? AND SITUACAO = 1", (sac,))
@@ -272,7 +285,7 @@ def exportar_devolucoes(cur: Cursor, con, produtos, log: list[str]) -> int:
         "SELECT a.*, v.sac_id venda_sac FROM devolucoes_abertas a JOIN vendas v ON v.id = a.venda_id WHERE a.concluida = 0 ORDER BY a.id")]
     for d in prontas + guardadas:
         aberta = d["situacao"] == 1
-        did = cur.inserir("DEVVENDA", venda_id=d["venda_sac"], dataemissao=sc.dia(d["data"]), situacao=d["situacao"],
+        did = cur.inserir("DEVVENDA", cur.mesmo(d["id"]), venda_id=d["venda_sac"], dataemissao=sc.dia(d["data"]), situacao=d["situacao"],
                           obs=sc.marcar_estorno(d["motivo"]) if d.get("estornada") and not d["cancelada"] else d["motivo"])
         # quanto de cada linha da venda ainda não voltou em outra devolução
         livres: dict[int, list] = {}
@@ -302,17 +315,21 @@ def exportar_saidas(cur: Cursor, con, produtos) -> int:
     tipos = {v: k for k, v in sc.TIPOS_SAIDA.items()}
     vivas = {r[0] for r in con.execute("SELECT sac_id FROM baixas_estoque WHERE sac_id IS NOT NULL AND estornada = 0")}
     if con.execute("SELECT 1 FROM baixas_estoque WHERE sac_id IS NOT NULL").fetchone():
-        for (sac,) in cur.linhas("SELECT ID FROM OUTRASAIDA WHERE SITUACAO = 2"):
+        for (sac,) in cur.linhas(f"SELECT ID FROM OUTRASAIDA WHERE SITUACAO = 2{cur.so('OUTRASAIDA', liga='AND')}"):
             if sac not in vivas and con.execute("SELECT 1 FROM baixas_estoque WHERE sac_id = ?", (sac,)).fetchone():
                 cur.execute("DELETE FROM OUTRASAIDA WHERE ID = ?", (sac,))
+    if cur.vivo:
+        con.execute("UPDATE baixas_estoque SET sac_id = NULL WHERE estornada = 1")  # saiu de lá: fica só no histórico daqui
+        for sac, obs in con.execute("SELECT sac_id, observacoes FROM baixas_estoque WHERE sac_id IS NOT NULL").fetchall():
+            cur.execute("UPDATE OUTRASAIDA SET OBS = ? WHERE ID = ? AND OBS IS DISTINCT FROM CAST(? AS VARCHAR(40))", (obs, sac, obs))
     n = 0
     for b in con.execute("SELECT * FROM baixas_estoque WHERE sac_id IS NULL AND estornada = 0 ORDER BY id").fetchall():
         tipo = tipos.get(b["tipo"])
         if tipo is None:
             continue
-        obs = b["observacoes"]
+        obs = b["observacoes"] or (b["motivo"] if tipo != 2 else None)  # lá só a perda tem motivo
         letra = (sc.codigo(sc.MOTIVOS_PERDA, b["motivo"]) or "O") if tipo == 2 else None
-        sid = cur.inserir("OUTRASAIDA", dataemissao=sc.dia(b["data"]), tipo=tipo, motivo=letra, donatario=b["destinatario"], situacao=2, obs=obs)
+        sid = cur.inserir("OUTRASAIDA", cur.mesmo(b["id"]), dataemissao=sc.dia(b["data"]), tipo=tipo, motivo=letra, donatario=b["destinatario"], situacao=2, obs=obs)
         for i in con.execute("SELECT * FROM itens_baixa WHERE baixa_id = ? ORDER BY id", (b["id"],)).fetchall():
             cur.inserir("OUTRASAIDAITEM", outrasaida_id=sid, produto_id=produtos[i["produto_id"]], qtd=float(i["quantidade"]),
                         precocusto=float(i["custo_unitario"] or 0), precovenda=float(i["preco_unitario"] or 0))
@@ -330,13 +347,41 @@ def exportar_ajustes(cur: Cursor, con, produtos) -> int:
         qtd = round(a["depois"] - a["antes"], 3)
         if not qtd or a["produto_id"] not in produtos:
             continue
-        novo = cur.inserir("AJUSTEESTOQUE", dataemissao=sc.dia(a["quando"]), produto_id=produtos[a["produto_id"]], qtd=qtd, obs=a["motivo"], usuario_id=usuario)
+        novo = cur.inserir("AJUSTEESTOQUE", cur.mesmo(a["id"]), dataemissao=sc.dia(a["quando"]), produto_id=produtos[a["produto_id"]], qtd=qtd, obs=a["motivo"], usuario_id=usuario)
         con.execute("UPDATE ajustes_estoque SET sac_id = ? WHERE id = ?", (novo, a["id"]))
         n += 1
     return n
 
 
+def _inventarios_vivos(cur: Cursor, con, produtos) -> int:
+    """Mão dupla: o inventário aberto também vai, com o que já foi contado (lá o item só existe com a quantidade)."""
+    la = {i for i, in cur.linhas(f"SELECT ID FROM INVENTARIO{cur.so('INVENTARIO')}")}
+    n = 0
+    for i in con.execute("SELECT * FROM inventarios ORDER BY id").fetchall():
+        sac, pronto = i["sac_id"], i["situacao"] == "concluido"
+        if sac:
+            cur.execute("DELETE FROM INVENTARIOITEM WHERE INVENTARIO_ID = ?", (sac,))
+        if i["situacao"] == "cancelado":
+            cur.execute("DELETE FROM INVENTARIO WHERE ID = ?", (sac,))
+            con.execute("UPDATE inventarios SET sac_id = NULL WHERE id = ?", (i["id"],))
+            continue
+        quando = datetime.fromisoformat(i["concluido_em"]).replace(microsecond=0) if pronto and i["concluido_em"] else None
+        dados = {"obs": i["descricao"], "situacao": 2 if pronto else 1, "datahoraconclusao": quando}
+        if sac in la:
+            cur.atualizar("INVENTARIO", sac, **dados)
+        else:
+            sac = cur.inserir("INVENTARIO", cur.mesmo(i["id"]), dataemissao=sc.dia(i["data"]), tipo=2, **dados)
+            con.execute("UPDATE inventarios SET sac_id = ? WHERE id = ?", (sac, i["id"]))
+        for t in con.execute(f"SELECT * FROM itens_inventario WHERE inventario_id = ? AND {'ajuste' if pronto else 'contado'} IS NOT NULL", (i["id"],)).fetchall():
+            cur.inserir("INVENTARIOITEM", inventario_id=sac, produto_id=produtos[t["produto_id"]], qtd=float(t["contado"] or 0),
+                        diferenca=float(t["ajuste"]) if pronto else None)
+        n += 1
+    return n
+
+
 def exportar_inventarios(cur: Cursor, con, produtos, log: list[str]) -> int:
+    if cur.vivo:
+        return _inventarios_vivos(cur, con, produtos)
     for (sac,) in con.execute("SELECT sac_id FROM inventarios WHERE sac_id IS NOT NULL AND situacao <> 'concluido'").fetchall():
         cur.execute("DELETE FROM INVENTARIOITEM WHERE INVENTARIO_ID = ?", (sac,))  # estornado aqui
         cur.execute("DELETE FROM INVENTARIO WHERE ID = ?", (sac,))
@@ -346,7 +391,7 @@ def exportar_inventarios(cur: Cursor, con, produtos, log: list[str]) -> int:
     n = 0
     for i in con.execute("SELECT * FROM inventarios WHERE sac_id IS NULL AND situacao = 'concluido' ORDER BY id").fetchall():
         quando = datetime.fromisoformat(i["concluido_em"]) if i["concluido_em"] else datetime.fromisoformat(f"{i['data'][:10]}T12:00:00")
-        iid = cur.inserir("INVENTARIO", dataemissao=sc.dia(i["data"]), obs=i["descricao"], tipo=2, situacao=2, datahoraconclusao=quando.replace(microsecond=0))
+        iid = cur.inserir("INVENTARIO", cur.mesmo(i["id"]), dataemissao=sc.dia(i["data"]), obs=i["descricao"], tipo=2, situacao=2, datahoraconclusao=quando.replace(microsecond=0))
         for t in con.execute("SELECT * FROM itens_inventario WHERE inventario_id = ? AND ajuste IS NOT NULL", (i["id"],)).fetchall():
             cur.inserir("INVENTARIOITEM", inventario_id=iid, produto_id=produtos[t["produto_id"]], qtd=float(t["contado"] or 0), diferenca=float(t["ajuste"]))
         con.execute("UPDATE inventarios SET sac_id = ? WHERE id = ?", (iid, i["id"]))
@@ -374,7 +419,7 @@ def exportar_conferencias(cur: Cursor, con, produtos, compras: dict[int, int]) -
                  "usuario_id": usuarios.get((c["usuario"] or "").upper())}
         cid = c["sac_id"]
         if cid is None:
-            cid = cur.inserir("CONFMERCADORIA", dataemissao=sc.dia(c["data"]), venda_id=venda, compra_id=compra, **dados)
+            cid = cur.inserir("CONFMERCADORIA", cur.mesmo(c["id"]), dataemissao=sc.dia(c["data"]), venda_id=venda, compra_id=compra, **dados)
             con.execute("UPDATE conferencias SET sac_id = ? WHERE id = ?", (cid, c["id"]))
             n += 1
         else:
@@ -390,13 +435,13 @@ def exportar_conferencias(cur: Cursor, con, produtos, compras: dict[int, int]) -
 def exportar_orcamentos(cur: Cursor, con, clientes, vendedor, produtos, tabelas) -> int:
     """Orçamento é PREVENDA no original. O que veio de lá e foi apagado aqui sai de lá também."""
     vivos = {r[0] for r in con.execute("SELECT prevenda_sac_id FROM vendas WHERE prevenda_sac_id IS NOT NULL")}
-    if vivos:  # sem nenhum, pode ser banco importado por versão que não trazia os orçamentos
-        for (pid,) in cur.linhas("SELECT ID FROM PREVENDA"):
+    if vivos or cur.vivo:  # sem nenhum, pode ser banco importado por versão que não trazia os orçamentos
+        for (pid,) in cur.linhas(f"SELECT ID FROM PREVENDA{cur.so('PREVENDA')}"):
             if pid not in vivos:
                 cur.execute("DELETE FROM PREVENDA WHERE ID = ?", (pid,))
     n = 0
     for v in con.execute("SELECT * FROM vendas WHERE orcamento = 1 AND pendente = 0 AND estornada = 0 AND prevenda_sac_id IS NULL ORDER BY id").fetchall():
-        pid = cur.inserir("PREVENDA", vendedor_id=vendedor(v["vendedor_id"]), tabelapreco_id=tabelas.get(v["tabela_preco_id"], 1),
+        pid = cur.inserir("PREVENDA", cur.mesmo(v["id"]) and cur.mesmo(v["id"]) - ORCAMENTO_ESPELHO, vendedor_id=vendedor(v["vendedor_id"]), tabelapreco_id=tabelas.get(v["tabela_preco_id"], 1),
                           cliente_id=clientes.get(v["cliente_id"]), dataemissao=sc.dia(v["data"]), obs=v["observacoes"])
         for i in con.execute("SELECT i.*, p.custo custo_hoje FROM itens_venda i JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id = ? ORDER BY i.id",
                              (v["id"],)).fetchall():
@@ -410,6 +455,30 @@ def exportar_orcamentos(cur: Cursor, con, clientes, vendedor, produtos, tabelas)
 
 
 # ---------- banco ----------
+def mapa_de_la(con) -> set[int]:
+    return {r[0] for r in con.execute("SELECT sac_id FROM contas_bancarias WHERE sac_id IS NOT NULL")}
+
+
+def _agencia(cur: Cursor, banco, agencia) -> int | None:
+    """Número da agência no original, criando o banco e a agência que faltarem."""
+    banco, agencia = (banco or "").strip(), (agencia or "").strip()
+    if not agencia:
+        return None
+    bid = None
+    if banco:
+        codigo = int(banco) if banco.isdigit() and int(banco) < 32768 else None
+        bid = cur.um("SELECT FIRST 1 ID FROM BANCO WHERE CODIGO = ?", (codigo,)) if codigo is not None else \
+            cur.um("SELECT FIRST 1 ID FROM BANCO WHERE UPPER(NOME) = UPPER(CAST(? AS VARCHAR(60)))", (banco[:40],))
+        if bid is None:
+            bid = cur.inserir("BANCO", codigo=codigo if codigo is not None else cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM BANCO"), nome=banco)
+    numero, _, digito = agencia.partition("-")
+    numero, digito = numero.strip()[:10], digito.strip()[:1] or None
+    for i, b, d in cur.linhas("SELECT ID, BANCO_ID, DIGITO FROM AGENCIABANCO WHERE NUMERO = ?", (numero,)):
+        if b == bid and ((d or "").strip() or None) == digito:
+            return i
+    return cur.inserir("AGENCIABANCO", codigo=cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM AGENCIABANCO"), numero=numero, digito=digito, banco_id=bid)
+
+
 def _contas_bancarias(cur: Cursor, con, base, log: list[str]) -> dict[int, int]:
     antes = {r["sac_id"]: dict(r) for r in base.execute("SELECT * FROM contas_bancarias WHERE sac_id IS NOT NULL")}
     mapa = {}
@@ -418,13 +487,19 @@ def _contas_bancarias(cur: Cursor, con, base, log: list[str]) -> dict[int, int]:
         dados = {"nome": c["nome"], "conta": numero.strip() or None, "digito": digito.strip()[:2] or None, "ativa": SIM if c["ativo"] else NAO}
         velha = antes.get(c["sac_id"])
         if c["sac_id"] is None:
-            mapa[c["id"]] = cur.inserir("CONTABANCO", codigo=cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM CONTABANCO"), **dados)
-            if c["banco"] or c["agencia"]:
-                log.append(f"conta bancária {c['nome']}: confira o banco e a agência no cadastro do original")
+            mapa[c["id"]] = cur.inserir("CONTABANCO", cur.mesmo(c["id"]), codigo=cur.um("SELECT COALESCE(MAX(CODIGO), 0) + 1 FROM CONTABANCO"),
+                                       agencia_id=_agencia(cur, c["banco"], c["agencia"]), **dados)
+            if c["banco"] and not (c["agencia"] or "").strip():
+                log.append(f"conta bancária {c['nome']}: sem a agência, o original não guarda o banco dela")
+            con.execute("UPDATE contas_bancarias SET sac_id = ? WHERE id = ?", (mapa[c["id"]], c["id"]))
             continue
         mapa[c["id"]] = c["sac_id"]
         if velha and any(c[k] != velha[k] for k in ("nome", "numero", "ativo")):
             cur.atualizar("CONTABANCO", c["sac_id"], **dados)
+        if velha and any((c[k] or "") != (velha[k] or "") for k in ("banco", "agencia")):
+            cur.atualizar("CONTABANCO", c["sac_id"], agencia_id=_agencia(cur, c["banco"], c["agencia"]))
+    for sac in antes.keys() - mapa_de_la(con):  # excluída aqui (só deixa sem movimento)
+        cur.execute("DELETE FROM CONTABANCO WHERE ID = ? AND NOT EXISTS (SELECT 1 FROM MOVBANCO WHERE CONTA_ID = CONTABANCO.ID)", (sac,))
     for c in con.execute("SELECT * FROM contas_bancarias WHERE ABS(saldo_inicial) > 0.004").fetchall():  # o original não tem saldo inicial
         dia = sc.dia(con.execute("SELECT MIN(data) FROM movimentos_bancarios WHERE conta_id = ?", (c["id"],)).fetchone()[0]) or date.today()
         cur.inserir("MOVBANCO", conta_id=mapa[c["id"]], dataemissao=dia, datavencto=dia, datacomp=dia, tipo=5, historico="SALDO INICIAL",
@@ -434,7 +509,7 @@ def _contas_bancarias(cur: Cursor, con, base, log: list[str]) -> dict[int, int]:
 
 def exportar_banco(cur: Cursor, con, base, compras: dict[int, int], log: list[str]) -> int:
     nossas = contas_nossas(cur)  # caixa e histórico são à parte
-    la = {r[0]: r[1:] for r in cur.linhas("SELECT ID, SITUACAO, DATACOMP, CONTA_ID FROM MOVBANCO") if r[3] not in nossas}  # antes de criar os daqui
+    la = {r[0]: r[1:] for r in cur.linhas(f"SELECT ID, SITUACAO, DATACOMP, CONTA_ID FROM MOVBANCO{cur.so('MOVBANCO')}") if r[3] not in nossas}  # antes de criar os daqui
     contas = _contas_bancarias(cur, con, base, log)
     aqui = {m["sac_id"]: m for m in con.execute("SELECT * FROM movimentos_bancarios WHERE sac_id IS NOT NULL")}
     cancelados = {m[0] for m in con.execute("SELECT sac_id FROM movimentos_cancelados WHERE sac_id IS NOT NULL")}
@@ -471,7 +546,7 @@ def exportar_banco(cur: Cursor, con, base, compras: dict[int, int], log: list[st
         sozinho = m["venda_id"] or m["titulo_id"] or m["compra_id"] or m["transporte_id"]
         forma = next((f for f, palavra in (("pix", "PIX"), ("deposito", "DEP"), ("transferencia", "TRANSF")) if inicio.startswith(palavra)), None) if sozinho else None
         conta, comp = contas[m["conta_id"]], sc.dia(m["compensacao"])
-        mid = cur.inserir("MOVBANCO", conta_id=conta, dataemissao=sc.dia(m["data"]), datavencto=sc.dia(m["vencimento"] or m["data"]),
+        mid = cur.inserir("MOVBANCO", cur.mesmo(m["id"]), conta_id=conta, dataemissao=sc.dia(m["data"]), datavencto=sc.dia(m["vencimento"] or m["data"]),
                           tipo=sc.TIPO_MOVIMENTO.get(forma, 5), historico=m["descricao"], chavepix_id=chaves.get(conta) if forma == "pix" else None,
                           numdocto=m["documento"], valor=float(m["valor"]), datacomp=comp, compra_id=compras.get(m["compra_id"]),
                           **({"transporte_id": m["transporte_sac"]} if m["transporte_sac"] else {}),

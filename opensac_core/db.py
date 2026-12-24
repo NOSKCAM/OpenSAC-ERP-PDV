@@ -220,6 +220,21 @@ CREATE TABLE IF NOT EXISTS vendas_rascunho (
     atualizado TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS pagamentos_enviados (
+    -- mão dupla: pagamentos (PAGTO.ID) que o OpenSAC gravou no Tecnobyte. O caixa daqui já os conta: não soma de novo como de lá.
+    id INTEGER PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS vendas_esperando (
+    -- mão dupla: vendas feitas com o computador do Tecnobyte desligado, esperando para entrar lá (opensac_vault/esperando.py)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provisorio INTEGER NOT NULL,                  -- o número que ela teve enquanto esperava
+    quando TEXT NOT NULL,
+    total REAL NOT NULL,
+    situacao TEXT NOT NULL DEFAULT 'esperando',   -- esperando | recolhida (saiu do banco, vai ser enviada agora) | enviada | recusada
+    numero INTEGER,                               -- o definitivo, depois de enviada
+    erro TEXT,
+    dados TEXT NOT NULL                           -- a venda inteira (JSON)
+);
 CREATE TABLE IF NOT EXISTS vendas_importadas (
     -- como no original (IMPORTACAOVENDA): a venda tem o número normal da loja; aqui fica de qual pedido de fora ela veio.
     -- O uuid é de cada pedido e não se repete: importar de novo não duplica, e notebook novo começando do 1 não confunde.
@@ -750,6 +765,13 @@ VERSAO_ESQUEMA = zlib.crc32(SCHEMA.encode() + repr(COLUNAS_NOVAS).encode() + _as
                             + _assinatura(_indices)) & 0x7FFFFFFF or 1
 
 
+def numero_do_papel(con, tabela: str, pessoa_id: int) -> int | None:
+    """Ligado ao Tecnobyte, cliente, vendedor e fornecedor têm o código da pessoa, como lá. Sem ele, o próximo livre."""
+    if not getattr(con, "mesmo_numero", False) or con.execute(f"SELECT 1 FROM {tabela} WHERE id = ?", (pessoa_id,)).fetchone():
+        return None
+    return pessoa_id
+
+
 def conectar(caminho: str = ":memory:", fabrica: type[sqlite3.Connection] = sqlite3.Connection) -> sqlite3.Connection:
     con = sqlite3.connect(caminho, factory=fabrica)
     con.row_factory = sqlite3.Row
@@ -758,7 +780,7 @@ def conectar(caminho: str = ":memory:", fabrica: type[sqlite3.Connection] = sqli
         # WAL: quem lê não bloqueia quem grava (vários terminais ao mesmo tempo) e gravar é bem mais rápido.
         con.execute("PRAGMA journal_mode = WAL")
         con.execute("PRAGMA synchronous = NORMAL")   # seguro no WAL: no pior caso perde só a última gravação numa queda de energia
-        con.execute("PRAGMA busy_timeout = 5000")    # espera até 5 s em vez de dar "banco travado"
+        con.execute("PRAGMA busy_timeout = 20000")   # espera até 20 s em vez de dar "banco travado"
         con.execute("PRAGMA temp_store = MEMORY")
         con.execute("PRAGMA cache_size = -20000")    # até ~20 MB de cache por conexão (não mais que isso de RAM)
         con.execute("PRAGMA mmap_size = 134217728")  # leitura direta do arquivo, sem copiar (até 128 MB)

@@ -8,6 +8,8 @@ from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Janela, Rolavel, montar_grade
 from opensac_terminal.telas.contas import _Dialogo
 
+DE_LA = "\0tecnobyte:"  # linha da grade que é usuário só do Tecnobyte
+
 
 class DialogoCopiarPermissoes(_Dialogo):
     """Escolhe o usuário que serve de modelo."""
@@ -111,6 +113,8 @@ class JanelaUsuarios(Janela):
         for u in self.dados["usuarios"]:
             self.grade.insert("", "end", iid=u["login"], values=(u["login"], u["nome"], self._nome_papel(u["papel"]),
                                                                    "Ativo" if u["ativo"] else "Desativado"))
+        for nome in self.dados.get("do_tecnobyte") or []:  # Tecnobyte ao vivo: existe lá e ainda não entra aqui
+            self.grade.insert("", "end", iid=DE_LA + nome, values=(nome, nome, "Tecnobyte", "Sem acesso"))
         if self.dados["usuarios"]:
             self.grade.selection_set(self.dados["usuarios"][0]["login"])
         self.escolher()
@@ -161,6 +165,12 @@ class JanelaUsuarios(Janela):
     def escolher(self):
         sel = self.grade.selection()
         if self.novo_ativo:
+            return
+        if sel and sel[0].startswith(DE_LA):  # começa um usuário novo com o nome de lá: falta só a senha
+            nome = sel[0][len(DE_LA):]
+            self.novo()
+            self.var_login.set("".join(nome.split()))
+            self.var_nome.set(nome)
             return
         self.atual = next((u for u in self.dados["usuarios"] if sel and u["login"] == sel[0]), None)
         self._mostrar()

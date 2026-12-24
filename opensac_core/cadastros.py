@@ -6,6 +6,7 @@ Uma só regra para todos: campos conhecidos, validados, CPF/CNPJ único e normal
 from datetime import date, timedelta
 
 from opensac_core import promocoes
+from opensac_core.db import numero_do_papel
 from opensac_core.dinheiro import arredondar
 from opensac_core.servicos import (
     PRECO_MAX,
@@ -190,6 +191,11 @@ def criar(con, tabela: str, dados: dict) -> int:
         if codigo is not None:
             dados["id"] = codigo
     _validar_unicos(con, tabela, dados)
+    if tabela != "produtos" and "id" not in dados and getattr(con, "mesmo_numero", False):  # ligado ao Tecnobyte: o código é o da pessoa
+        ja = dados.get("documento") and con.execute("SELECT id FROM pessoas WHERE documento = ?", (dados["documento"],)).fetchone()
+        codigo = numero_do_papel(con, tabela, ja[0] if ja else con.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM pessoas").fetchone()[0])
+        if codigo is not None:
+            dados["id"] = codigo
     colunas = list(dados)
     cur = con.execute(f"INSERT INTO {tabela} ({', '.join(colunas)}) VALUES ({', '.join('?' * len(colunas))})",
                       [dados[c] for c in colunas])
@@ -371,6 +377,12 @@ def salvar_extras_cliente(con, cliente_id: int, contatos: list[dict], referencia
                 raise ErroNegocio("toda referência precisa de nome")
             con.execute("INSERT INTO referencias_cliente (cliente_id, nome, telefone, observacao) VALUES (?,?,?,?)",
                         (cliente_id, limpa(r["nome"]), limpa(r.get("telefone")), limpa(r.get("observacao"))))
+        pessoa = con.execute("SELECT pessoa_id FROM clientes WHERE id = ?", (cliente_id,)).fetchone()[0]
+        if pessoa:  # a ficha em Pessoas mostra os mesmos
+            for tabela, campos in (("contatos", "ordem, nome, observacao"), ("referencias", "nome, telefone, observacao")):
+                con.execute(f"DELETE FROM pessoa_{tabela} WHERE pessoa_id = ?", (pessoa,))
+                con.execute(f"INSERT INTO pessoa_{tabela} (pessoa_id, {campos}) SELECT ?, {campos} FROM {tabela}_cliente WHERE cliente_id = ? ORDER BY id",
+                            (pessoa, cliente_id))
 
 
 def detalhe_produto(con, produto_id: int) -> dict:

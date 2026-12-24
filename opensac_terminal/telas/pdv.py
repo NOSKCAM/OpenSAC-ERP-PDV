@@ -537,8 +537,8 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         except ErroApi as e:
             messagebox.showerror("PDV", str(e), parent=self)
             return False
-        self.rotulo_ultima.config(text=f"Venda {resp['id']} ficou PENDENTE · resto {brl(pagamento.get('resto', 0))}")
-        messagebox.showinfo("Venda pendente", f"A venda ficou pendente (nº {resp['id']}).\n{nota}.\n\n"
+        self.rotulo_ultima.config(text=f"Venda {resp.get('numero', resp['id'])} ficou PENDENTE · resto {brl(pagamento.get('resto', 0))}")
+        messagebox.showinfo("Venda pendente", f"A venda ficou pendente (nº {resp.get('numero', resp['id'])}).\n{nota}.\n\n"
                             "Para concluir depois: Ctrl+O (importar venda guardada). O valor informado não entrou no caixa.",
                             parent=self)
         self._nova()
@@ -614,12 +614,14 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         except (ErroApi, ValueError) as e:
             messagebox.showerror("PDV", f"Não foi possível registrar: {e}", parent=self)
             return False
+        if resp.get("aviso"):  # Tecnobyte desligado: a venda espera por ele
+            messagebox.showinfo("PDV", resp["aviso"], parent=self)
         emitir_documento_fiscal(self.app, resp)
         self.app.perguntar_reposicao([i[0] for i in itens], parent=self)  # zerou / estoque mínimo: lista de pedido
         if self.app.preferencia("pdv_imprimir_ao_concluir"):
             self.app.imprimir_venda(resp["id"])
         troco = resp.get("troco") or 0
-        self.rotulo_ultima.config(text=f"Última: venda {resp['id']} · {brl(resp['total'])}" + (f" · troco {brl(troco)}" if troco > 0 else ""))
+        self.rotulo_ultima.config(text=f"Última: venda {resp.get('numero', resp['id'])} · {brl(resp['total'])}" + (f" · troco {brl(troco)}" if troco > 0 else ""))
         self.descartar_rascunho()
         self._rasc_id = uuid.uuid4().hex  # a próxima venda é outro rascunho
         self._nova()

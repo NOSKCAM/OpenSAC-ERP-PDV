@@ -26,6 +26,7 @@ from opensac_core.db import conectar
 from opensac_core.dinheiro import centavos
 from opensac_core.servicos import ErroNegocio
 from opensac_vault import fb_puro, pacote_sac
+from opensac_vault import sac_comum as sc
 from opensac_vault.caixa_sac import importar_caixas
 from opensac_vault.firebird import ErroFirebird, localizar_no_firebird, restaurar_fbk
 from opensac_vault.importar_movimentos import (
@@ -164,7 +165,9 @@ def ler_pessoas(cur) -> list[tuple[int, dict]]:
     def usados(tabela: str, coluna: str, so: str = "1 = 1") -> set[int]:  # EXISTS usa o índice: não percorre todas as vendas
         return {r[0] for r in _linhas(cur, f"SELECT P.ID FROM PESSOA P WHERE EXISTS (SELECT 1 FROM {tabela} T WHERE T.{coluna} = P.ID AND {so})")}
     vendedores_usados = usados("VENDA", "VENDEDOR_ID")
-    clientes_usados = usados("VENDACLIENTE", "CLIENTE_ID") | usados("CRP", "PESSOA_ID", "SENTIDO = 1")
+    fornecedores_usados = usados("COMPRA", "FORNECEDOR_ID")  # sem isto a compra ficaria sem fornecedor aqui
+    vendedores_usados |= usados("PREVENDA", "VENDEDOR_ID")
+    clientes_usados = usados("PREVENDA", "CLIENTE_ID") | usados("VENDACLIENTE", "CLIENTE_ID") | usados("CRP", "PESSOA_ID", "SENTIDO = 1")
     fichas: list[tuple[int, dict]] = []
     colunas = ("ID, NOME, NOMEUSUAL, TIPOPESSOA, CPF_CNPJ, IDESTRANGEIRO, INDICADORIE, IE, IM, DATAINICIO, GRUPOPESSOA_ID, "
                "LOGRADOURO, NUMIMOVEL, COMPENDERECO, BAIRRO, CEP, LOCALIDADE_ID, VENDEDOR, CLIENTE, FORNECEDOR, TRANSPORTADOR, "
@@ -181,7 +184,7 @@ def ler_pessoas(cur) -> list[tuple[int, dict]]:
                  "im": _texto(im), "suframa": _texto(suframa), "grupo": grupos.get(grupo), "data_nascimento": _data(nasc),
                  "data_cadastro": _data(cadastro), "logradouro": _texto(logr), "numero": _texto(num), "complemento": _texto(comp),
                  "bairro": _texto(bairro), "cep": _texto(cep), "localidade": cidade, "uf": uf.get(uf_id), "pais": "Brasil",
-                 "aviso": _texto(aviso), "observacoes": _texto(_blob(obs)), "cliente": int(cli == 1 or pid in clientes_usados), "fornecedor": int(forn == 1),
+                 "aviso": _texto(aviso), "observacoes": _texto(_blob(obs)), "cliente": int(cli == 1 or pid in clientes_usados), "fornecedor": int(forn == 1 or pid in fornecedores_usados),
                  "vendedor": int(vend == 1 or pid in vendedores_usados), "transportador": int(transp == 1),
                  "ativo": 0 if cancelado else 1, "telefones": fones.get(pid, []), "internet": nets.get(pid, []),
                  "contatos": contatos.get(pid, []), "referencias": refs.get(pid, [])}
@@ -189,6 +192,8 @@ def ler_pessoas(cur) -> list[tuple[int, dict]]:
             dados["telefones"] = [{"ordem": 1, "numero": tel, "observacao": None}]
         if email and not any(i["endereco"] == email for i in dados["internet"]):
             dados["internet"].append({"ordem": len(dados["internet"]) + 1, "tipo": "E-mail", "endereco": email, "observacao": None})
+        # sem a parte de pessoa física ou de cliente lá (ou tirada lá), os campos dela ficam vazios aqui
+        dados.update(dict.fromkeys((*pessoas.CLIENTE_TEXTOS, *pessoas.CLIENTE_NUMEROS)))
         if pid in fisica:
             _, rg, pai, mae, conj, prof, trab, sexo, civil = fisica[pid]
             dados.update({"nome_pai": _texto(pai), "nome_mae": _texto(mae), "nome_conjuge": _texto(conj),
@@ -228,7 +233,13 @@ def importar_pessoas(fb, con: sqlite3.Connection, log: list[str]) -> tuple[dict[
         if ficha.get("vendedor_id"):
             mapa_vend[pid] = ficha["vendedor_id"]
     configuracao.definir(con, "pessoa_exige_documento", exigia)
-    # as localidades usadas entram no cadastro de localidades com a UF do original (o país das UFs é Brasil)
+    importar_localidades(cur, con)
+    importar_grupos(cur, con)
+    return mapa_cli, mapa_vend
+
+
+def importar_localidades(cur, con) -> None:
+    """As localidades usadas entram no cadastro de localidades com a UF do original (o país das UFs é Brasil)."""
     uf = {r[0]: r[1] for r in _linhas(cur, "SELECT ID, SIGLA FROM UF")}
     loc = {r[0]: (r[1], r[2]) for r in _linhas(cur, "SELECT ID, NOME, UF_ID FROM LOCALIDADE")}
     usadas = {r[0] for r in con.execute("SELECT DISTINCT localidade FROM pessoas WHERE localidade IS NOT NULL AND localidade <> ''")}
@@ -237,7 +248,21 @@ def importar_pessoas(fb, con: sqlite3.Connection, log: list[str]) -> tuple[dict[
         if uf.get(uf_id):
             con.execute("UPDATE classificacoes SET uf = ?, pais = 'Brasil' WHERE tipo = 'localidade' AND nome = ? AND uf IS NULL",
                         (uf.get(uf_id), nome))
-    return mapa_cli, mapa_vend
+
+
+def importar_grupos(cur, con, limpar: bool = False) -> None:
+    """Grupos de pessoas, mesmo os que ninguém usa ainda. `limpar`: tira os que não existem mais lá."""
+    nomes = [(_texto(r[0]),) for r in _linhas(cur, "SELECT NOME FROM GRUPOPESSOA") if _texto(r[0])]
+    con.executemany("INSERT OR IGNORE INTO grupos_clientes (nome) VALUES (?)", nomes)
+    profissoes = [(_texto(r[0]),) for r in _linhas(cur, "SELECT NOME FROM PROFISSAO") if _texto(r[0])]
+    for tipo, coluna, lista in (("grupo_pessoa", "grupo", nomes), ("profissao", "profissao", profissoes)):
+        con.executemany(f"INSERT OR IGNORE INTO classificacoes (tipo, nome) VALUES ('{tipo}', ?)", lista)
+        if limpar:
+            con.execute(f"DELETE FROM classificacoes WHERE tipo = '{tipo}' AND nome NOT IN ({', '.join('?' * len(lista))}) "
+                        f"AND nome NOT IN (SELECT {coluna} FROM pessoas WHERE {coluna} IS NOT NULL)", [n for n, in lista])
+    if limpar:
+        con.execute(f"DELETE FROM grupos_clientes WHERE nome NOT IN ({', '.join('?' * len(nomes))}) "
+                    "AND id NOT IN (SELECT grupo_id FROM clientes WHERE grupo_id IS NOT NULL)", [n for n, in nomes])
 
 
 # tabelas que apontam para a pessoa ou para um papel dela; o código visível é o id dessas tabelas
@@ -311,18 +336,20 @@ _COLUNAS_PRODUTO = ("codigo", "descricao", "unidade", "ncm", "preco", "custo", "
                     "valor_pauta", "origem", "servico")
 
 
-def ler_produtos(cur, log: list[str]) -> list[tuple[int, dict]]:
-    """Os produtos do original prontos para gravar aqui: (id no original, dados)."""
+def ler_produtos(cur, log: list[str], faixa: tuple[int, int] | None = None, codigos=(), barras_usadas=()) -> list[tuple[int, dict]]:
+    """Os produtos do original prontos para gravar aqui: (id no original, dados). `faixa`: só esses números, sabendo os códigos e
+    códigos de barras que os outros já usam."""
     fabricantes = {r[0]: r[1] for r in _linhas(cur, "SELECT ID, NOME FROM FABRICANTE")}
     grupos = {r[0]: r[1] for r in _linhas(cur, "SELECT ID, NOME FROM GRUPOPRODUTO")}
     ncm = {r[0]: r[1] for r in _linhas(cur, "SELECT ID, CODIGO FROM NCM WHERE ID IN (SELECT NCM_ID FROM PRODUTO WHERE NCM_ID IS NOT NULL)")}
     cest = {r[0]: r[1] for r in _linhas(cur, "SELECT ID, CODIGO FROM CEST WHERE ID IN (SELECT CEST_ID FROM PRODUTO WHERE CEST_ID IS NOT NULL)")}
     saida: list[tuple[int, dict]] = []
-    usados: set[str] = set()
-    usadas: set[str] = set()
+    usados: set[str] = set(codigos)
+    usadas: set[str] = set(barras_usadas)
     sql = ("SELECT ID, CODIGO, CODIGOBARRAS, REFERENCIA, DESCRICAO, UNIDADE, COMPLEMENTO, FABRICANTE_ID, GRUPOPRODUTO_ID, LOCALIZACAO, "
            "ST, ALIQUOTAICMS, PESOLIQUIDO, PESOBRUTO, ESTOQUE, ESTOQUEMIN, PRECOCUSTO, PRECOVENDA, PERCCOMISSAO, NCM_ID, CEST_ID, "
-           "ATIVO, AVISO, EXTIPI, UNTRIB, GTINTRIB, QTDTRIB, VALORPAUTA, ORIGEMPRODUTO_ID, TIPO FROM PRODUTO ORDER BY ID")
+           "ATIVO, AVISO, EXTIPI, UNTRIB, GTINTRIB, QTDTRIB, VALORPAUTA, ORIGEMPRODUTO_ID, TIPO FROM PRODUTO"
+           + _entre("ID", faixa, "WHERE") + " ORDER BY ID")
     origens = {r[0]: str(r[1]) for r in _linhas(cur, "SELECT ID, CODIGO FROM ORIGEMPRODUTO")}
     for r in _linhas(cur, sql):
         (pid, codigo, barras, ref, desc, un, comp, fab, grp, local, st, icms, pl, pb, est, estmin, custo, preco, comissao,
@@ -482,7 +509,7 @@ def importar_contas_a_receber(cur, con, clientes: dict[int, int], faixa: tuple[i
     titulos, origens = [], []
     for (cid, vid, pessoa, parcela, emissao, venc, valor, juro, baixa, obs, doc, desc, cap, jp, origem) in _linhas(
             cur, "SELECT ID, VENDA_ID, PESSOA_ID, NUMPARCELA, DATAEMISSAO, DATAVENCTO, VALOR, PERCJURO, DATABAIXA, OBS, NUMDOCTO, "
-                 f"VALORDESCTO, CAPITALPAGO, JUROPAGO, ORIGEM_ID FROM CRP WHERE SENTIDO = 1 AND TIPO <> 3{_entre('ID', faixa)} ORDER BY ID"):
+                 f"VALORDESCTO, CAPITALPAGO, JUROPAGO, ORIGEM_ID FROM CRP WHERE SENTIDO + 0 = 1 AND TIPO <> 3{_entre('ID', faixa)} ORDER BY ID"):
         if origem:
             origens.append((origem, cid))
         cliente = clientes.get(pessoa)
@@ -523,9 +550,10 @@ def _importar_cartoes(cur, con, vendas: set[int], partes: dict[int, int], faixa:
     bandeiras = {n.upper(): i for i, n in con.execute("SELECT id, nome FROM bandeiras_cartao")}
     operadora = tabela_operadora(cur)
     repasses: dict[int, list] = {}
-    for pagto, n, vence, valor, baixa in _linhas(
-            cur, "SELECT PAGTO_ID, NUMPARCELA, DATAVENCTO, VALOR, DATABAIXA FROM CRP WHERE SENTIDO = 1 AND TIPO = 3"
-                 + (f" AND PAGTO_ID IN (SELECT PAGTO_ID FROM PAGTOVENDA{_entre('VENDA_ID', faixa, 'WHERE')})" if faixa else "") + " ORDER BY ID"):
+    for pagto, n, vence, valor, baixa, _id in _linhas(
+            cur, f"SELECT DISTINCT C.PAGTO_ID, C.NUMPARCELA, C.DATAVENCTO, C.VALOR, C.DATABAIXA, C.ID FROM PAGTOVENDA PV JOIN CRP C ON C.PAGTO_ID = PV.PAGTO_ID "
+                 f"WHERE C.SENTIDO + 0 = 1 AND C.TIPO + 0 = 3{_entre('PV.VENDA_ID', faixa)} ORDER BY C.ID" if faixa else
+                 "SELECT PAGTO_ID, NUMPARCELA, DATAVENCTO, VALOR, DATABAIXA, ID FROM CRP WHERE SENTIDO = 1 AND TIPO = 3 ORDER BY ID"):
         repasses.setdefault(pagto, []).append((n or 1, _data(vence), _num(valor), _data(baixa) if baixa else None))
     for pagto, venda, valor, dia, doc, aut, parcelas, tipo, inst, usual, band in _linhas(
             cur, "SELECT P.ID, PV.VENDA_ID, PV.VALOR, P.DATAPAGTO, P.NUMDOCTO, P.NUMAUT, P.QTDPARCELAS, C.TIPOPAGTO, I.NOME, I.NOMEUSUAL, "
@@ -583,8 +611,8 @@ def _perdas(cur, con, produtos) -> dict:
                 cur, "SELECT ID, TIPO, DATAEMISSAO, MOTIVO, DONATARIO, OBS FROM OUTRASAIDA WHERE SITUACAO = 2 ORDER BY ID"):
             if tipo not in TIPOS_SAIDA or not itens.get(sid):
                 continue
-            bid = con.execute("INSERT INTO baixas_estoque (tipo, data, motivo, destinatario, observacoes, sac_id) VALUES (?,?,?,?,?,?)",
-                              (TIPOS_SAIDA[tipo], _data(data), MOTIVOS_PERDA.get(_texto(motivos.get(sid) or motivo) or "", None)
+            bid = con.execute("INSERT INTO baixas_estoque (id, tipo, data, motivo, destinatario, observacoes, sac_id) VALUES (?,?,?,?,?,?,?)",
+                              (sc.numero(con, sid), TIPOS_SAIDA[tipo], _data(data), MOTIVOS_PERDA.get(_texto(motivos.get(sid) or motivo) or "", None)
                                if tipo == 2 else None, _texto(donatario), _texto(obs), sid)).lastrowid
             con.executemany("INSERT INTO itens_baixa (baixa_id, produto_id, quantidade, custo_unitario, preco_unitario) VALUES (?,?,?,?,?)",
                             [(bid, *i) for i in itens[sid]])
@@ -638,13 +666,13 @@ def _bancario(cur, con) -> dict:
         aqui = {t: dict(con.execute(f"SELECT sac_id, id FROM {t} WHERE sac_id IS NOT NULL").fetchall()) for t in ("vendas", "titulos")}
         movs = [(contas_map[c], _data(d), _texto(h) or "Movimento importado", _num(v), _texto(doc), "importado do SAC",
                  _data(venc) or _data(d), _data(comp) if comp else None, mid, aqui["vendas"].get(venda),
-                 aqui["titulos"].get(titulo_do_pagto.get(pagto)))
+                 aqui["titulos"].get(titulo_do_pagto.get(pagto)), sc.numero(con, mid))
                 for c, d, h, v, doc, venc, comp, mid, venda, pagto in _linhas(
                     cur, "SELECT CONTA_ID, DATAEMISSAO, HISTORICO, VALOR, NUMDOCTO, DATAVENCTO, DATACOMP, ID, VENDA_ID, PAGTO_ID FROM MOVBANCO "
                          "WHERE SITUACAO <> 3 ORDER BY ID")  # 3 = cancelado
                 if c in contas_map]
         con.executemany("INSERT INTO movimentos_bancarios (conta_id, data, descricao, valor, documento, usuario, vencimento, compensacao, "
-                        "sac_id, venda_id, titulo_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)", movs)
+                        "sac_id, venda_id, titulo_id, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", movs)
         # 3 = cancelado à mão (o de venda estornada fica só no histórico de lá)
         con.executemany("INSERT INTO movimentos_cancelados (conta_id, data, descricao, valor, documento, usuario, vencimento, sac_id, cancelado_em) "
                         "VALUES (?,?,?,?,?,'importado do SAC',?,?,?)",
@@ -653,7 +681,7 @@ def _bancario(cur, con) -> dict:
                              cur, "SELECT CONTA_ID, DATAEMISSAO, HISTORICO, VALOR, NUMDOCTO, DATAVENCTO, ID FROM MOVBANCO "
                                   "WHERE SITUACAO = 3 AND VENDA_ID IS NULL AND PAGTO_ID IS NULL AND COMPRA_ID IS NULL ORDER BY ID") if c in contas_map])
         _chave_pix(cur, con, contas_map)
-        resumo["caixas"] = importar_caixas(cur, con)
+        resumo["caixas"] = 0 if getattr(con, "dona", False) else importar_caixas(cur, con)  # na mão dupla os caixas são os daqui
         resumo["contas_bancarias"], resumo["movimentos_bancarios"] = len(contas_map), len(movs)
     return resumo
 
@@ -666,24 +694,24 @@ def _cheques(cur, con) -> dict:
         vendas_map = dict(con.execute("SELECT sac_id, id FROM vendas WHERE sac_id IS NOT NULL").fetchall())
         ch = [(_texto(nome) or "", _texto(b) or "", _texto(ag) or "", _texto(ct) or "", _texto(num) or "?", _num(v), _data(em),
                _data(venc) or _data(em), "compensado" if baixa else "carteira", _texto(obs) or "", _texto(doc) or "",
-               _data(baixa) if baixa else None, vendas_map.get(venda), cid)
+               _data(baixa) if baixa else None, vendas_map.get(venda), cid, sc.numero(con, cid))
               for b, ag, ct, num, em, venc, v, nome, obs, baixa, doc, venda, cid in _linhas(
                   cur, "SELECT BANCO, AGENCIA, CONTA, NUMERO, DATAEMISSAO, DATAVENCTO, VALOR, NOME, OBS, DATABAIXA, CPF_CNPJ, VENDA_ID, ID "
                        "FROM CHEQUERECEBIDO")]
         con.executemany("INSERT INTO cheques (emitente, banco, agencia, conta, numero, valor, emissao, bom_para, situacao, observacoes, "
-                        "documento, data_baixa, venda_id, sac_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ch)
+                        "documento, data_baixa, venda_id, sac_id, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", ch)
         resumo["cheques"] = len(ch)
     return resumo
 
 
-def _ajustes(cur, con, produtos, depois_de: int = 0) -> dict:
+def _ajustes(cur, con, produtos, faixa: tuple[int, int] | None = None) -> dict:
     """Alterações manuais de estoque (AJUSTEESTOQUE guarda só a diferença: entra como antes 0, depois = diferença)."""
-    if not depois_de and con.execute("SELECT 1 FROM ajustes_estoque LIMIT 1").fetchone():
+    if not faixa and con.execute("SELECT 1 FROM ajustes_estoque LIMIT 1").fetchone():
         return {}
-    aj = [(produtos[pid], _data(dia), _num(qtd), (_texto(obs) or "")[:120] or "importado do SAC (só a diferença)", aid)
+    aj = [(produtos[pid], _data(dia), _num(qtd), (_texto(obs) or "")[:120] or "importado do SAC (só a diferença)", aid, sc.numero(con, aid))
           for pid, dia, qtd, obs, aid in _linhas(
-              cur, f"SELECT PRODUTO_ID, DATAEMISSAO, QTD, OBS, ID FROM AJUSTEESTOQUE WHERE ID > {int(depois_de)} ORDER BY ID") if pid in produtos]
-    con.executemany("INSERT INTO ajustes_estoque (produto_id, quando, antes, depois, usuario, motivo, sac_id) VALUES (?,?,0,?,'SAC',?,?)", aj)
+              cur, f"SELECT PRODUTO_ID, DATAEMISSAO, QTD, OBS, ID FROM AJUSTEESTOQUE{_entre('ID', faixa, 'WHERE')} ORDER BY ID") if pid in produtos]
+    con.executemany("INSERT INTO ajustes_estoque (produto_id, quando, antes, depois, usuario, motivo, sac_id, id) VALUES (?,?,0,?,'SAC',?,?,?)", aj)
     return {"ajustes_estoque": len(aj)}
 
 
@@ -706,11 +734,12 @@ def importar_extras(fb, con: sqlite3.Connection, clientes: dict[int, int], produ
     if so_cadastros:
         _contas_bancarias(cur, con)
         return {"promocoes": importar_promocoes(cur, con, produtos)}
-    for parte in (_formas_de_recebimento(cur, con), _perdas(cur, con, produtos), _bandeiras(cur, con), _bancario(cur, con), _cheques(cur, con),
+    for parte in (_perdas(cur, con, produtos), _bandeiras(cur, con), _bancario(cur, con), _cheques(cur, con),
                   _ajustes(cur, con, produtos)):
         resumo.update(parte)
     con.commit()
     resumo.update(importar_movimentos(fb, con, clientes, produtos, log, espelho))
+    resumo.update(_formas_de_recebimento(cur, con))  # depois das contas a pagar: vale para as duas
     _ligar_banco_as_contas(cur, con)
     con.commit()
     return resumo
@@ -729,8 +758,8 @@ def _contas_bancarias(cur, con) -> dict[int, int]:
         while con.execute("SELECT 1 FROM contas_bancarias WHERE nome = ?", (nome,)).fetchone():
             nome += f" ({cid})"
         contas_map[cid] = con.execute(
-            "INSERT INTO contas_bancarias (nome, banco, agencia, numero, ativo, sac_id) VALUES (?,?,?,?,?,?)",
-            (nome, bancos.get(b), "-".join(x for x in (agn, agd) if x) or None,
+            "INSERT INTO contas_bancarias (id, nome, banco, agencia, numero, ativo, sac_id) VALUES (?,?,?,?,?,?,?)",
+            (sc.numero(con, cid), nome, bancos.get(b), "-".join(x for x in (agn, agd) if x) or None,
              "-".join(x for x in (_texto(conta), _texto(dig)) if x) or None, 1 if ativa == 1 else 0, cid)).lastrowid
     return contas_map
 

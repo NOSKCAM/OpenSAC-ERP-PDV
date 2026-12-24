@@ -524,7 +524,7 @@
     "/api/codigos": (q) => codigosDe(q.get("tipo")).filter((c) => (c.codigo + c.nome).toLowerCase().includes((q.get("busca") || "").toLowerCase())),
     "/api/clientes/extras": (q) => JSON.parse(JSON.stringify(lst("extras", () => ({}))[q.get("id")] || { contatos: [], referencias: [] })),
     "/api/vendas/importadas": () => [], "/api/vendedor-externo": () => ({ desconto_max: 0, validade_dias: 30, cadastrar_clientes: true, clientes: "todos", produtos: "todos", estoque: "todos" }), "/api/bancario/cancelados": () => [],
-    "/api/tecnobyte": () => ({ ativo: false, banco: "", servidor: "localhost", porta: 3050, minutos: 5, sugestoes: [] }),
+    "/api/tecnobyte": () => ({ ativo: false, banco: "", servidor: "localhost", porta: 3050, minutos: 5, na_hora: true, sugestoes: [] }),
   });
   Object.assign(POST, {
     "/api/produtos/lote": (c) => { const l = filtrados(c); if (c.acao === "precos") for (const p of l) { if (c.alvo !== "custo") p.preco = p.preco_vigente = r2(p.preco * (1 + c.valor / 100)); if (c.alvo !== "venda") p.custo = r2((p.custo || 0) * (1 + c.valor / 100)); }

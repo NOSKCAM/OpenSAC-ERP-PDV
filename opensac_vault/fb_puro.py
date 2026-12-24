@@ -4,6 +4,7 @@ O programa original instala o Firebird 2.5; o pacote `firebird-driver` só funci
 não abre com a DLL que o original deixa no computador. Aqui basta o serviço do Firebird estar ligado (porta 3050)."""
 from __future__ import annotations
 
+import contextlib
 import socket
 import sys
 from pathlib import Path
@@ -87,13 +88,16 @@ def _modulo():
     fb_linhas.instalar(fbcore)
     wireprotocol.get_crypt = senha_antiga  # no lugar do pacote passlib
     blocos = fbcore.Transaction.transaction_parameter_block
-    if len(blocos) == 5:  # 6ª opção: a "foto" do momento (como o gbak), só de leitura: o próprio Firebird recusa gravar
-        fbcore.Transaction.transaction_parameter_block = (*blocos, bytes([
-            consts.isc_tpb_version3, consts.isc_tpb_read, consts.isc_tpb_wait, consts.isc_tpb_concurrency]))
+    if len(blocos) == 5:  # mais duas: a "foto" do momento (como o gbak), só de leitura (o próprio Firebird recusa gravar),
+        fbcore.Transaction.transaction_parameter_block = (*blocos, bytes([  # e a que grava, desistindo logo se o registro estiver preso
+            consts.isc_tpb_version3, consts.isc_tpb_read, consts.isc_tpb_wait, consts.isc_tpb_concurrency]), bytes([
+                consts.isc_tpb_version3, consts.isc_tpb_write, consts.isc_tpb_wait, consts.isc_tpb_concurrency,
+                consts.isc_tpb_lock_timeout, 4, ESPERA_TRAVA, 0, 0, 0]))
     return firebirdsql
 
 
-FOTO_SO_LEITURA = 5
+FOTO_SO_LEITURA, FOTO_GRAVAR = 5, 6
+ESPERA_TRAVA = 2  # segundos esperando outro programa soltar o registro
 
 
 def ouvindo(host: str = "localhost", porta: int = PORTA, espera: float = 3) -> bool:
@@ -105,11 +109,48 @@ def ouvindo(host: str = "localhost", porta: int = PORTA, espera: float = 3) -> b
 
 
 def conectar(banco: str, host: str = "localhost", porta: int = PORTA, usuario: str = "SYSDBA", senha: str = "masterkey",
-             so_leitura: bool = False, espera: float | None = None, numeros_float: bool = False):
+             so_leitura: bool = False, ao_vivo: bool = False, espera: float | None = None, numeros_float: bool = False):
     """`so_leitura`: transação de leitura; qualquer INSERT/UPDATE/DELETE é recusado pelo servidor do Firebird.
+    `ao_vivo`: grava num banco em uso (não espera para sempre por um registro preso).
     `numeros_float`: valores com casas vêm como float e não Decimal (a importação grava float; é bem mais rápido)."""
     fb = _modulo()
+    foto = FOTO_SO_LEITURA if so_leitura else FOTO_GRAVAR if ao_vivo else fb.ISOLATION_LEVEL_SNAPSHOT
     con = fb.connect(host=host, port=int(porta), database=str(banco), user=usuario, password=senha, charset="WIN1252",
-                      isolation_level=FOTO_SO_LEITURA if so_leitura else fb.ISOLATION_LEVEL_SNAPSHOT, timeout=espera)
+                      isolation_level=foto, timeout=espera)
     con.numeros_float = numeros_float
+    if ao_vivo or so_leitura:
+        _perceber_queda(con)
     return con
+
+
+def fazer_backup(banco: str, destino: str, host: str = "localhost", porta: int = PORTA, usuario: str = "SYSDBA", senha: str = "masterkey", linha=None) -> None:
+    """O Firebird de lá faz o backup (o mesmo do gbak), com o programa em uso. `destino`: caminho no computador dele."""
+    import importlib
+    servicos = importlib.import_module(_modulo().__name__ + ".services").connect(host=host, port=int(porta), user=usuario, password=senha, timeout=600)
+    erros, fim = [], []
+
+    def ler(texto: str) -> None:
+        if "ERROR" in texto:
+            erros.append(texto)
+        if "closing file" in texto:
+            fim.append(texto)
+        if linha:
+            linha(texto)
+    try:
+        servicos.backup_database(str(banco), str(destino), garbageCollect=False, callback=ler)
+    finally:
+        servicos.close()
+    if erros or not fim:
+        raise RuntimeError(erros[0].split("ERROR:")[-1].strip() if erros else "o backup não chegou ao fim")
+
+
+def _perceber_queda(con) -> None:
+    """Cabo tirado ou computador desligado no meio de uma leitura: o próprio sistema percebe em uns 10 segundos, sem apressar um banco lento."""
+    with contextlib.suppress(OSError, AttributeError, ValueError):
+        meio = con.sock._sock
+        meio.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if hasattr(meio, "ioctl"):  # Windows: (ligado, espera, intervalo) em milésimos; ele tenta 10 vezes
+            meio.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 5000, 500))
+        else:
+            for opcao, valor in ((socket.TCP_KEEPIDLE, 5), (socket.TCP_KEEPINTVL, 1), (socket.TCP_KEEPCNT, 5)):
+                meio.setsockopt(socket.IPPROTO_TCP, opcao, valor)

@@ -1,6 +1,6 @@
 // Guarda só a "casca" (HTML/ícone) para abrir rápido. Dados da API nunca são guardados:
 // sem o servidor, o app não mostra nada do banco.
-const CASCA = "opensac-casca-v28", SOZINHO = "opensac-casca-sozinho-1";  // SOZINHO: o programa do modo sem servidor (sozinho.js)
+const CASCA = "opensac-casca-v30", SOZINHO = "opensac-casca-sozinho-1";  // SOZINHO: o programa do modo sem servidor (sozinho.js)
 self.addEventListener("install", (e) => e.waitUntil(
   caches.open(CASCA).then((c) => c.addAll(["./", "icone.jpg", "manifest.webmanifest", "demo.js", "gestao.js", "mais.js", "ferramentas.js", "icones.js", "sozinho.js", "copias.js", "ponte.js", "ramo.js", "passos.js", "ajuda_app.js", "telagrande.js", "telagrande.css", "logo.png"])).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(

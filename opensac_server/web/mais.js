@@ -513,11 +513,11 @@ function verRelatorio(r, q) {
 }
 
 /* ---------- Usuários: criar, alterar, senha e excluir. E a própria senha ---------- */
-async function fichaUsuario(u) {
+async function fichaUsuario(u, nomeDeLa = "") {
   let r;
   try { r = await api("/api/usuarios"); } catch (e) { avisar(e.message); return; }
   const papeis = r.papeis.map((p) => [p.papel, p.nome]);
-  abrirFolha(u ? "Alterar " + u.login : "Novo usuário", `${u ? "" : entrada("usLogin", "Login (sem espaços)", "", "text", 'autocapitalize="none" autocomplete="off"')}${entrada("usNome", "Nome", u ? u.nome : "")}
+  abrirFolha(u ? "Alterar " + u.login : "Novo usuário", `${u ? "" : entrada("usLogin", "Login (sem espaços)", nomeDeLa.replace(/\s+/g, ""), "text", 'autocapitalize="none" autocomplete="off"')}${entrada("usNome", "Nome", u ? u.nome : nomeDeLa)}
     ${seletor("usPapel", "O que pode fazer", papeis, u ? u.papel : "vendedor")}${u ? "" : entrada("usSenha", "Senha", "", "password", 'autocomplete="new-password"')}
     ${entrada("usDesc", "Desconto máximo (%) — vazio = o da loja", u && u.desconto_max !== null && u.desconto_max !== undefined ? qtdBr(u.desconto_max) : "", "num")}
     ${u ? `<label class="marca-check"><input type="checkbox" id="usAtivo" ${u.ativo ? "checked" : ""}> Pode entrar no sistema</label>` : ""}

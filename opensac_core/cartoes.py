@@ -109,6 +109,8 @@ def dados_da_venda(con, venda_id: int) -> dict[int | None, dict]:
 def sincronizar(con, dias: int = 90) -> int:
     """Cria os repasses das vendas recentes no cartão/Pix que ainda não têm (bancos criados antes desta função).
     Só olha os últimos `dias`: vendas mais antigas já foram conferidas por quem usava o programa antes."""
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'espelho_marcas'").fetchone():
+        return 0  # ligado ao Tecnobyte: quem diz o que há a receber é ele
     corte = (date.today() - timedelta(days=dias)).isoformat()
     n = 0
     for v in con.execute("SELECT v.id, v.forma_pagamento forma, v.total, v.data, v.bandeira_id FROM vendas v WHERE v.orcamento = 0 AND v.estornada = 0 "

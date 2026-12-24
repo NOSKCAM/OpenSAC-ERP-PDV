@@ -242,7 +242,7 @@ def _crp(cur, t, pessoa: dict[int, int], venda_orig: int | None, pagto: int | No
         return None
     quitado = "quitado" in t.keys() and t["quitado"]
     baixa = sc.dia(t["data_recebimento"]) or (date.today() if baixar_hoje or quitado else None)
-    novo = _novo_id(cur, "SQ_CRP_ID")
+    novo = cur.mesmo(t["id"]) or _novo_id(cur, "SQ_CRP_ID")
     if not hasattr(cur, "lim_obs_crp"):
         cur.lim_obs_crp = _tamanho_coluna(cur, "CRP", "OBS", 40)
     obs = (t["observacao"] or "").strip()[:cur.lim_obs_crp] if "observacao" in t.keys() else ""
@@ -279,9 +279,11 @@ def _vendas_novas(cur, con, pessoa, produto, vendedor, tabelas, log: list[str], 
     """Vendas feitas aqui. Orçamento não entra (vai como PREVENDA) nem venda não concluída que já virou outra."""
     from opensac_core.servicos import pagamentos_da_venda
     limite_obs = _tamanho_coluna(cur, "VENDA", "OBS")
-    maior_la = cur.um("SELECT MAX(ID) FROM VENDA") or 0
-    maior = max(maior_la, con.execute("SELECT COALESCE(MAX(id), 0) FROM vendas").fetchone()[0])
-    cur.execute(f"SET GENERATOR SQ_VENDA_ID TO {int(maior)}")  # a próxima venda de lá continua depois da última daqui
+    maior_la = 0
+    if not cur.vivo:
+        maior_la = cur.um("SELECT MAX(ID) FROM VENDA") or 0
+        maior = max(maior_la, con.execute("SELECT COALESCE(MAX(id), 0) FROM vendas").fetchone()[0])
+        cur.execute(f"SET GENERATOR SQ_VENDA_ID TO {int(maior)}")  # a próxima venda de lá continua depois da última daqui
     con.execute("CREATE TEMP TABLE _vendas_novas (id INTEGER PRIMARY KEY)")
     vendas = con.execute("SELECT * FROM vendas WHERE sac_id IS NULL AND (orcamento = 0 OR (pendente = 1 AND convertido_em IS NULL AND estornada = 0)) "
                          "ORDER BY id").fetchall()
@@ -304,7 +306,7 @@ def _vendas_novas(cur, con, pessoa, produto, vendedor, tabelas, log: list[str], 
 
 def _abertas_concluidas(fb, cur, con) -> dict[int, int]:
     """Venda que estava aberta no original e foi concluída aqui: a aberta sai de lá e a concluída entra com o mesmo número."""
-    abertas = {i for i, in cur.linhas("SELECT ID FROM VENDA WHERE SITUACAO = ?", (SITUACAO["aberta"],))}
+    abertas = {i for i, in cur.linhas(f"SELECT ID FROM VENDA WHERE SITUACAO = ?{cur.so('VENDA', liga='AND')}", (SITUACAO["aberta"],))}
     r = {}
     for v in con.execute("SELECT id, sac_id FROM vendas WHERE sac_id IS NOT NULL AND orcamento = 0").fetchall() if abertas else ():
         if v["sac_id"] not in abertas:
@@ -327,8 +329,10 @@ def _marcar_importadas(cur, con) -> None:
         if n["sac_id"] in la:
             continue
         codigo = n["uuid"] if len(n["uuid"]) == 36 else str(uuid.uuid5(uuid.NAMESPACE_OID, n["uuid"]))
-        agora = datetime.now()
-        lote = lote or cur.inserir("IMPORTACAO", dataimp=agora.date(), horaimp=agora.time().replace(microsecond=0), sistema="Vendor")
+        if lote is None:  # o original só aceita uma importação por segundo: os pedidos gravados no mesmo segundo ficam na mesma
+            quando = datetime.now().replace(microsecond=0)
+            lote = cur.um("SELECT MAX(ID) FROM IMPORTACAO WHERE DATAIMP = ? AND HORAIMP = ? AND SISTEMA = 'Vendor'", (quando.date(), quando.time()))
+            lote = lote or cur.inserir("IMPORTACAO", dataimp=quando.date(), horaimp=quando.time(), sistema="Vendor")
         cur.inserir("IMPORTACAOVENDA", importacao_id=lote, venda_id=n["sac_id"],
                     codigo=int(n["pedido"]) if str(n["pedido"]).isdigit() else n["venda_id"], uuid=codigo)
 
@@ -344,8 +348,8 @@ def _apagar_venda_aberta(fb, cur, vid: int) -> None:
 def _vendas_do_original(fb, cur, con, pessoa, produto, vendedor, origem: dict) -> dict:
     """O que mudou nas vendas que vieram de lá: estorno, observação, cliente, vendedor e as que estavam abertas."""
     r = {"vendas_estornadas": 0, "vendas_alteradas": 0, "vendas_abertas_fechadas": 0}
-    la = {i: (s, _texto(o), v) for i, s, o, v in cur.linhas("SELECT ID, SITUACAO, OBS, VENDEDOR_ID FROM VENDA")}
-    clientes = dict(cur.linhas("SELECT VENDA_ID, CLIENTE_ID FROM VENDACLIENTE"))
+    la = {i: (s, _texto(o), v) for i, s, o, v in cur.linhas(f"SELECT ID, SITUACAO, OBS, VENDEDOR_ID FROM VENDA{cur.so('VENDA')}")}
+    clientes = dict(cur.linhas(f"SELECT VENDA_ID, CLIENTE_ID FROM VENDACLIENTE{cur.so('VENDA', 'VENDA_ID')}"))
     limite = _tamanho_coluna(cur, "VENDA", "OBS")
     novas = {n[0] for n in con.execute("SELECT id FROM _vendas_novas")}
     vistas = set()
@@ -370,7 +374,9 @@ def _vendas_do_original(fb, cur, con, pessoa, produto, vendedor, origem: dict) -
         marcada, sem_marca = sc.tirar_estorno(obs_la)
         hora, texto = separar_hora(sem_marca)
         # igual ao que o próprio OpenSAC tinha mandado (cortado ou com “Pagamento: ...” junto): não mexe
-        if (v["observacoes"] or None) != texto and obs_la != _obs_da_venda(con, v, limite):
+        if cur.vivo and v["hora"] and not hora:  # a hora é gravada logo depois da venda
+            sem_marca = muda["obs"] = _obs_da_venda(con, v, limite)
+        elif (v["observacoes"] or None) != texto and obs_la != _obs_da_venda(con, v, limite):
             sem_marca = obs_com_pagamento(v["observacoes"], "", limite, hora)
             muda["obs"] = sem_marca
         if marcada or (v["estornada"] and situacao in (4, 5)):
@@ -425,12 +431,16 @@ def _cartoes_recebidos(cur, con) -> None:
                          "GROUP BY v.id HAVING COUNT(*) = COUNT(r.recebido_em)").fetchall():
         cur.execute("UPDATE CRP SET DATABAIXA = ?, CAPITALPAGO = VALOR WHERE VENDA_ID = ? AND TIPO = ? AND SENTIDO = 1 AND DATABAIXA IS NULL",
                     (date.fromisoformat(v["dia"][:10]), v["sac_id"], CRP_CARTAO))
+    if getattr(cur, "vivo", False):  # "Desfazer recebimento": a venda de que nada mais consta como recebido volta a aberta lá
+        for (sac,) in con.execute("SELECT v.sac_id FROM recebiveis_cartao r JOIN vendas v ON v.id = r.venda_id WHERE r.forma <> 'pix' AND v.sac_id > 0 "
+                                  "AND v.estornada = 0 GROUP BY v.id HAVING COUNT(r.recebido_em) = 0").fetchall():
+            cur.execute("UPDATE CRP SET DATABAIXA = NULL, CAPITALPAGO = 0 WHERE VENDA_ID = ? AND TIPO = ? AND SENTIDO = 1 AND DATABAIXA IS NOT NULL", (sac, CRP_CARTAO))
 
 
-def _cheques(fb, con: sqlite3.Connection, log: list[str]) -> tuple[int, int]:
+def _cheques(fb, con: sqlite3.Connection, log: list[str], cur=None) -> tuple[int, int]:
     """Cheques recebidos novos no OpenSAC vão para CHEQUERECEBIDO; compensados depois dão baixa lá também.
     Cheque que já existe lá (importado antes de o OpenSAC guardar o número do original) não é duplicado."""
-    cur = _cursor(fb)
+    cur = cur or _cursor(fb)
     tam = _tamanhos_texto(cur, "CHEQUERECEBIDO")
 
     def txt(valor, coluna):
@@ -446,7 +456,7 @@ def _cheques(fb, con: sqlite3.Connection, log: list[str]) -> tuple[int, int]:
             con.execute("UPDATE cheques SET sac_id = ? WHERE id = ?", (achado[0], c["id"]))
             continue
         baixa = c["data_baixa"] if c["situacao"] == "compensado" and c["data_baixa"] else None
-        dados = {"ID": _novo_id(cur, "SQ_CHEQUERECEBIDO_ID"), "BANCO": chave[0], "AGENCIA": chave[1], "CONTA": chave[2],
+        dados = {"ID": (cur.mesmo(c["id"]) if hasattr(cur, "mesmo") else None) or _novo_id(cur, "SQ_CHEQUERECEBIDO_ID"), "BANCO": chave[0], "AGENCIA": chave[1], "CONTA": chave[2],
                  "NUMERO": chave[3], "DATAEMISSAO": date.fromisoformat(c["emissao"][:10]),
                  "DATAVENCTO": date.fromisoformat(c["bom_para"][:10]), "VALOR": c["valor"],
                  "CPF_CNPJ": txt(c["documento"], "CPF_CNPJ"), "NOME": txt(c["emitente"], "NOME"),
@@ -462,6 +472,13 @@ def _cheques(fb, con: sqlite3.Connection, log: list[str]) -> tuple[int, int]:
         cur.execute("UPDATE CHEQUERECEBIDO SET DATABAIXA = ?, TOTALRECDO = ? WHERE ID = ? AND DATABAIXA IS NULL",
                     (date.fromisoformat(c["data_baixa"][:10]), c["valor"], c["sac_id"]))
         baixados += max(cur.rowcount, 0)
+    for (sac,) in con.execute("SELECT sac_id FROM cheques WHERE sac_id > 0 AND situacao <> 'compensado'").fetchall():  # a baixa foi estornada aqui
+        cur.execute("UPDATE CHEQUERECEBIDO SET DATABAIXA = NULL, TOTALRECDO = 0 WHERE ID = ? AND DATABAIXA IS NOT NULL", (sac,))
+    if getattr(cur, "vivo", False):  # excluído aqui agora
+        vivos = {r[0] for r in con.execute("SELECT sac_id FROM cheques WHERE sac_id > 0")}
+        for (sac,) in cur.linhas(f"SELECT ID FROM CHEQUERECEBIDO{cur.so('CHEQUERECEBIDO')}"):
+            if sac not in vivos:
+                cur.execute("DELETE FROM CHEQUERECEBIDO WHERE ID = ?", (sac,))
     if novos:
         log.append(f"{novos} cheque(s) recebido(s) novo(s) enviado(s) para o original")
     return novos, baixados
@@ -516,7 +533,7 @@ def _mesclar(fb, con, base, progresso, log: list[str]) -> dict:
     compras, r["compras"] = mov.exportar_compras(fb, cur, con, por_pessoa, produto, MEIO, log)
     r |= mov.exportar_contas(fb, cur, con, por_pessoa, compras, origem, MEIO, log)
     _cartoes_recebidos(cur, con)
-    r["cheques_novos"], r["cheques_baixados"] = _cheques(fb, con, log)
+    r["cheques_novos"], r["cheques_baixados"] = _cheques(fb, con, log, cur)
     progresso("devoluções, saídas, ajustes, inventários e banco...")
     r["devolucoes"] = mov.exportar_devolucoes(cur, con, produto, log)
     r["saidas"] = mov.exportar_saidas(cur, con, produto)

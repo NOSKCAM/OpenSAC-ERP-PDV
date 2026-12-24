@@ -1048,16 +1048,35 @@ TOPICOS = [
                       "nos dois programas. Vem desligado."),
                 ("l", ["Ligar: Ferramentas > Tecnobyte ao vivo. Informe o banco (o arquivo dados.fdb, no computador do Tecnobyte), use "
                        "Testar ligação, marque Ligar e Salvar.",
-                       "No Tecnobyte o OpenSAC só lê. O próprio banco recusa qualquer gravação nossa.",
-                       "A primeira cópia lê tudo e pode demorar. Depois só vem o que mudou, a cada 5 minutos (dá para mudar).",
-                       "No app: vendas, produtos, clientes, contas e relatórios são os do Tecnobyte, só para consultar. "
+                       "Sem a mão dupla, o OpenSAC só lê o Tecnobyte: o próprio banco recusa qualquer gravação nossa.",
+                       "A primeira cópia lê tudo e pode demorar. Depois vem só o que mudou.",
+                       "“Trazer na hora”: a cada 5 segundos o OpenSAC pergunta ao banco se alguém mexeu em algo. Se não, não lê nada (não pesa "
+                       "no computador). Se sim, traz só aquilo: venda, estorno, promoção, preço, estoque, compra, orçamento, pessoa, usuário, "
+                       "conta feita ou recebida. O app atualiza a lista sozinho.",
+                       "Computador lento: a leitura usa só o que sobra do processador e descansa mais quando demora. Se ainda pesar, desmarque "
+                       "“Trazer na hora”: aí lê só na conferência, a cada tantos minutos.",
+                       "Usuário criado no Tecnobyte aparece em Usuários como “sem acesso”: escolha uma senha para ele entrar aqui.",
+                       "No app, sem a mão dupla: vendas, produtos, clientes, contas e relatórios são os do Tecnobyte, só para consultar. "
                        "Para vender ou alterar, use o Tecnobyte.",
                        "Caixa: abra, faça sangria e suprimento e feche no OpenSAC. As vendas, recebimentos e pagamentos feitos no Tecnobyte "
                        "entram no caixa que foi aberto primeiro, na hora, contados da abertura ao fechamento.",
                        "Aviso no celular: no app, Notificações > Venda grande. Coloque 0 no valor para avisar toda venda feita no Tecnobyte. "
-                       "Venda estornada e estoque baixo de lá também avisam. Para chegar mais rápido, mude a leitura para 1 minuto.",
+                       "Venda estornada e estoque baixo de lá também avisam.",
                        "Computador do Tecnobyte desligado: o app mostra a última leitura e o caixa avisa que não conseguiu somar as mais novas.",
-                       "Os programas dos computadores continuam usando o banco do OpenSAC: nada muda neles."])]},
+                       "Sem a mão dupla, os programas dos computadores continuam usando o banco do OpenSAC: nada muda neles.",
+                       "Pode fechar a tela do OpenSAC: quem lê o Tecnobyte é o servidor, que liga com o Windows e não tem janela.",
+                       "“Mostrar o ícone do servidor perto do relógio”: um ícone na área de notificação (às vezes atrás da setinha ^). Pare o "
+                       "mouse em cima para ver a última leitura; dois cliques abrem o OpenSAC; o botão direito lê agora ou desliga o servidor."]),
+                ("p", "Mão dupla (vem desligada): os dois programas trabalham juntos. O que for feito no OpenSAC, no PC ou no celular, é gravado no "
+                      "Tecnobyte, e o que for feito nele aparece aqui."),
+                ("l", ["Ligar: a mesma tela, marque Mão dupla e Salvar. Antes de gravar qualquer coisa, é feito um backup do Tecnobyte (na pasta do "
+                       "banco dele) e outro do OpenSAC. O OpenSAC passa a usar os dados do Tecnobyte.",
+                       "A numeração é uma só: se um fez a venda 100, a próxima é a 101, em qualquer um dos dois.",
+                       "Para ver no Tecnobyte o que foi feito aqui, feche a tela dele (Vendas, Produtos...) e abra de novo.",
+                       "Computador do Tecnobyte desligado: dá para vender. A venda fica com número provisório e recebe o definitivo sozinha quando ele "
+                       "voltar. Alterar cadastros, contas e estoque só com ele ligado.",
+                       "Vendas esperando: mostra as que ainda não entraram. Se o Tecnobyte recusar uma, aparece o motivo; corrija e clique em Mandar de novo, ou Descartar.",
+                       "Desligar: o OpenSAC fica com os dados de agora e cada programa segue sozinho."])]},
     {"id": "boleto", "cat": "Financeiro", "titulo": "Boleto bancário (cobranças, emitir, receber e consultar)",
      "chaves": "boleto bancario cobranca convenio carteira nosso numero linha digitavel codigo de barras receber extrato febraban",
      "blocos": [("p", "O boleto só é pago pelo banco se a loja tiver convênio de cobrança (contrato) com ele. "
