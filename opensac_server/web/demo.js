@@ -196,6 +196,9 @@
     "/api/produtos/entrada": (c) => { d.produtos.find((x) => x.id === c.produto_id).estoque += c.quantidade; return { entrou: c.quantidade }; },
     "/api/clientes": (c) => { const id = novoId(d.clientes); d.clientes.push({ ativo: 1, ...c, id }); return { id }; },
     "/api/clientes/atualizar": (c) => { Object.assign(d.clientes.find((x) => x.id === c.id), c); return { ok: true }; },
+    "/api/vendas/avisos": (c) => { const cli = d.clientes.find((x) => x.id === c.cliente_id); return [...(cli && cli.aviso ? [`Aviso sobre ${cli.nome}: ${cli.aviso}`] : []),
+      ...c.produto_ids.map((i) => d.produtos.find((p) => p.id === i)).filter((p) => p && p.estoque_minimo > 0 && p.estoque <= p.estoque_minimo)
+        .map((p) => `${p.descricao}: estoque ${p.estoque} está no mínimo (${p.estoque_minimo}) ou abaixo`)]; },
     "/api/imprimir": () => erro("No modo de teste nada é impresso: com o servidor da loja, sai na impressora escolhida"),
     "/api/contas/cancelar": (c) => { Object.assign(d.titulos.find((x) => x.id === c.titulo_id),
       { quitado: 1, pago: 0, total_recebido: 0, data_recebimento: hoje(), forma_recebimento: "cancelada" }); return { ok: true }; },

@@ -668,6 +668,7 @@ TOPICOS = [
                 "e fica guardada. O resumo pode ser impresso (Configurações locais > Caixa).",
                 "🗂 Caixas anteriores: os últimos fechamentos com a diferença; duplo clique imprime o resumo.",
                 "Configurações gerais > “Só vender com o caixa aberto”: com ela ligada, Vendas e PDV pedem para abrir o caixa antes de concluir.",
+                "Configurações gerais > Vendas > “Troco que já vem ao abrir o caixa”: o valor que aparece pronto na abertura.",
                 "No receber de contas, escolha a forma (dinheiro, Pix…): ela entra no caixa certo."])]},
     {"id": "pdv", "cat": "Vendas", "titulo": "PDV (frente de caixa)",
      "chaves": "pdv frente caixa cupom leitor codigo barras rapido abrir vendas nfce frete seguro despesas",

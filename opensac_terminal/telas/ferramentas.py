@@ -253,6 +253,8 @@ class JanelaConfiguracoes(Janela):
         self.var_leitor = tk.BooleanVar(value=v.get("venda_leitor_automatico", "1") == "1")
         self.var_sem_estoque = tk.BooleanVar(value=v.get("venda_sem_estoque", "0") == "1")
         self.var_caixa = tk.BooleanVar(value=v.get("caixa_obrigatorio", "0") == "1")
+        self.var_troco = tk.StringVar(value=str(v.get("caixa_troco_padrao", "0")).replace(".", ","))
+        self.var_resumo = tk.StringVar(value=v.get("notificacao_hora_resumo", "08:00"))
         self.var_desc_max = tk.StringVar(value=str(v.get("venda_desconto_maximo", "100")).replace(".", ","))
         self.var_juros = tk.StringVar(value=str(v.get("juros_padrao", "0")).replace(".", ","))
         self.var_cred_parc = tk.StringVar(value=v.get("crediario_parcelas", "1"))
@@ -362,6 +364,10 @@ class JanelaConfiguracoes(Janela):
         ttk.Checkbutton(c, text="Exigir vendedor para vender (como no original)", variable=self.var_exige).pack(anchor="w", pady=(4, 0))
         ttk.Checkbutton(c, text="Só vender com o caixa aberto (abertura e fechamento de caixa)",
                         variable=self.var_caixa).pack(anchor="w")
+        linha_t = ttk.Frame(c, style="Plano.TFrame")
+        linha_t.pack(fill="x", pady=(4, 0))
+        ttk.Label(linha_t, text="Troco que já vem ao abrir o caixa (R$)", style="CardSuave.TLabel").pack(side="left")
+        ttk.Entry(linha_t, textvariable=self.var_troco, width=9).pack(side="left", padx=6)
         ttk.Checkbutton(c, text="Leitor de código de barras funciona em qualquer campo da venda",
                         variable=self.var_leitor).pack(anchor="w", pady=(4, 0))
 
@@ -441,6 +447,11 @@ class JanelaConfiguracoes(Janela):
         ttk.Label(c, text="Endereços https:// do app (separe por vírgula). Só eles podem usar o servidor pela internet. "
                           "Vazio = o app só abre pelo próprio servidor da loja.",
                   style="CardSuave.TLabel", wraplength=480).pack(anchor="w", pady=(2, 0))
+
+        linha_r = ttk.Frame(c, style="Plano.TFrame")
+        linha_r.pack(fill="x", pady=(8, 0))
+        ttk.Label(linha_r, text="Hora do aviso “Contas do dia” no celular (HH:MM):", style="CardSuave.TLabel").pack(side="left")
+        ttk.Entry(linha_r, textvariable=self.var_resumo, width=7).pack(side="left", padx=6)
 
         linha_d = ttk.Frame(c, style="Plano.TFrame")
         linha_d.pack(fill="x", pady=(8, 0))
@@ -671,6 +682,8 @@ class JanelaConfiguracoes(Janela):
                 "venda_leitor_automatico": self.var_leitor.get(),
                 "venda_sem_estoque": self.var_sem_estoque.get(),
                 "caixa_obrigatorio": self.var_caixa.get(),
+                "caixa_troco_padrao": self.var_troco.get().strip() or "0",
+                "notificacao_hora_resumo": self.var_resumo.get().strip() or "08:00",
                 "casas_preco": self.var_casas.get(),
                 "casas_custo": self.var_casas_custo.get(),
                 "markup_tipo": MARKUP_TIPO.get(self.var_mk_tipo.get(), "multiplicador"),

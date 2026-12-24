@@ -175,7 +175,7 @@ def _validar(con, dados: dict, pessoa_id: int | None) -> dict:
     saida: dict = {}
     for campo in TEXTOS:
         if campo in dados:
-            saida[campo] = _limpa(dados[campo])
+            saida[campo] = cadastros.texto_do_campo(campo, dados[campo])
     from opensac_core import configuracao
     configuracao.conferir_cadastro(con, "pessoa", saida)
     if "nome" in saida and not saida["nome"]:

@@ -682,6 +682,12 @@ function svgQr(matriz) {
   return `<svg viewBox="0 0 ${n + 2 * b} ${n + 2 * b}" width="220" height="220" shape-rendering="crispEdges" role="img" aria-label="QR Code do Pix"
     style="background:#fff;border-radius:10px;display:block;margin:8px auto"><path d="${d}" fill="#000"/></svg>`;
 }
+async function avisosDaVenda(cliente, comItens = true) {
+  if (!cliente) return;
+  const l = await post("/api/vendas/avisos", { cliente_id: cliente.id, produto_ids: comItens ? [...carrinho.itens.keys()] : [] }).catch(() => []);
+  if (l.length) alert(l.join("\n"));
+}
+const clientePeloNome = (clientes, nome) => (nome ? clientes.find((c) => semAcento(c.nome) === semAcento(nome)) : null);
 async function abrirPedido() {
   abrirFolha("Pagamento", '<p class="vazio">Carregando…</p>', async (f) => {
     let clientes = [], vendedores = [], cx = null, pref = {}, bandeiras = [], administradoras = [];
@@ -703,7 +709,7 @@ async function abrirPedido() {
       return campo.parte ? Math.round(numero(campo.parte) * 100) / 100 : restante();
     };
     const taxaPct = () => (["credito", "debito", "pix"].includes(st.forma) ? (campo.taxa != null && campo.taxa !== "" ? numero(campo.taxa) : taxaPadrao(st.forma)) : 0);
-    const acharCliente = (nome) => (nome ? clientes.find((c) => semAcento(c.nome) === semAcento(nome)) : null);
+    const acharCliente = (nome) => clientePeloNome(clientes, nome);
     const CAMPOS_CARTAO = [["#pAdm", "adm"], ["#pVezes", "vezes"], ["#pComp", "comprovante"], ["#pAut", "autorizacao"]];
     const guardarCampos = () => {
       f.querySelectorAll("#pedVend,#pedCli,#pedObs").forEach((c) => { lembrar[c.id] = c.value; });
@@ -761,6 +767,7 @@ async function abrirPedido() {
               <input class="campo-ent" id="pOutro" list="pedClientes" placeholder="Opcional"></div>` : ""}` : ""}
           ${st.forma === "pix" ? `<label class="marca-check"><input type="checkbox" id="pQr" ${st.qr ? "checked" : ""}> Mostrar QR Code do Pix para o cliente pagar</label>
             <div id="pQrArea"></div>` : ""}
+          ${st.forma === "crediario" ? '<p class="sub num" id="pSituacao"></p>' : ""}
           <p class="sub num" id="pInfo"></p>`}
         <div class="erro" id="erroPed" role="alert"></div>
         <button class="botao" id="enviarPed">${veda ? "Concluir venda" : "Salvar orçamento"}</button>`;
@@ -779,6 +786,8 @@ async function abrirPedido() {
         const c = acharCliente(cli.value.trim()), v = c && c.vendedor_vinculado;
         if (v && [...vend.options].some((o) => o.value === String(v))) { vend.value = lembrar.pedVend = String(v); }
       });
+      if (cli) cli.addEventListener("change", () => { avisosDaVenda(acharCliente(cli.value.trim())); situacaoCliente(); });
+      situacaoCliente();
       const desf = f.querySelector("#pDesfazer");
       if (desf) desf.onclick = () => { st.partes.pop(); desenhar(); };
       f.querySelectorAll("#pRec,#pParte,#pTaxa").forEach((c) => c.oninput = () => { guardarCampos(); info(); });
@@ -786,6 +795,17 @@ async function abrirPedido() {
       if (qr) { qr.onchange = () => { st.qr = qr.checked; mostrarQr(); }; mostrarQr(); }
       info();
       f.querySelector("#enviarPed").onclick = concluir;
+    };
+    // crediário: limite e o que o cliente já deve, para quem vende saber antes de parcelar (Configurações > Crediário)
+    const situacaoCliente = async () => {
+      const el = f.querySelector("#pSituacao"), c = acharCliente((f.querySelector("#pedCli") || {}).value?.trim());
+      if (!el) return;
+      el.textContent = "";
+      if (!c || pref.crediario_mostrar_situacao === "0") return;
+      const limite = Number(c.limite_credito || 0), partes = [limite > 0 ? `Limite ${brl(limite)}` : "Sem limite definido"];
+      const contas = pode("financeiro:ver") ? await api(`/api/contas/lista?tipo=receber&situacao=abertas&parte_id=${c.id}`).catch(() => null) : null;
+      if (contas) partes.push(`em aberto ${brl(contas.reduce((t, x) => t + (x.saldo ?? (x.valor - (x.pago || 0))), 0))}`);
+      if (el.isConnected) el.textContent = partes.join(" · ");
     };
     const escolhaVenda = () => st.modo === "venda";
     // outro cliente: só no pagamento dividido (já há outra parte, ou esta paga menos que o total) e com o modo Livre ligado
@@ -870,6 +890,7 @@ async function abrirPedido() {
     };
     const enviar = async (ev, corpo, titulo) => {
       ev.target.disabled = true;
+      if (!corpo.orcamento && corpo.cliente_id && pref.venda_aviso_cliente_concluir === "1") await avisosDaVenda({ id: corpo.cliente_id }, false);
       try {
         const r = await post("/api/vendas", corpo);
         const vendidos = [...carrinho.itens.keys()];
@@ -1084,6 +1105,8 @@ function campos(lista, cadastro) {
   return lista.map(([k, rotulo, tipo, valor]) => k === "unidade" && cadastro === "produto"
     && !(window.PREFS && String(PREFS.produto_unidade_da_lista) === "0") ? `<label class="campo" for="f_${k}">${rotulo}</label>
     <select class="campo-ent" id="f_${k}">${opcoesUnidade(valor).map((u) => `<option${u === String(valor || "UN").toUpperCase() ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>`
+    : tipo === "longo" ? `<label class="campo" for="f_${k}">${rotulo}</label>
+    <textarea class="campo-ent" id="f_${k}" rows="2"${lim[k] ? ` maxlength="${lim[k]}"` : ""}>${esc(valor ?? "")}</textarea>`
     : `<label class="campo" for="f_${k}">${rotulo}</label>
     <input class="campo-ent${tipo === "numero" ? " num" : ""}" id="f_${k}" value="${esc(valor ?? "")}"${lim[k] ? ` maxlength="${lim[k]}"` : ""}${tipo === "numero" && CASAS_CAMPO(k) ? ` data-casas="${CASAS_CAMPO(k)}"` : ""}
       ${tipo === "numero" ? 'inputmode="decimal"' : tipo === "fone" ? 'inputmode="tel"' : tipo === "data" ? 'type="date"' : ""}>`).join("");
@@ -1308,7 +1331,7 @@ async function fichaProduto(produto, inicial) {
 /* ---------- ficha do cliente ---------- */
 const CAMPOS_CLIENTE = [["nome", "Nome", "texto"], ["nome_usual", "Apelido", "texto"], ["celular", "Celular / WhatsApp", "fone"],
   ["telefone", "Telefone", "fone"], ["documento", "CPF ou CNPJ", "texto"], ["logradouro", "Rua", "texto"], ["numero", "Número", "texto"],
-  ["bairro", "Bairro", "texto"], ["localidade", "Cidade", "texto"], ["uf", "UF", "texto"], ["limite_credito", "Limite de crédito", "numero"]];
+  ["bairro", "Bairro", "texto"], ["localidade", "Cidade", "texto"], ["uf", "UF", "texto"], ["limite_credito", "Limite de crédito", "numero"], ["aviso", "Aviso que aparece ao vender para este cliente", "longo"]];
 function fichaCliente(cliente) {
   const novo = !cliente;
   abrirFolha(novo ? "Novo cliente" : cliente.nome, `
@@ -1331,6 +1354,8 @@ function fichaCliente(cliente) {
     };
     if (novo) return;
     if (camposRamo("cliente").length) valoresRamo("cliente", cliente.id).then((v) => { f.querySelector("#cRamo").innerHTML = htmlCamposRamo("cliente", v); }).catch(() => {});
+    const papel = document.createElement("button"); papel.className = "botao sec"; papel.style.marginTop = "8px"; papel.textContent = "Ficha e cartas do SPC (PDF)";
+    papel.onclick = () => documentosCliente(cliente); f.querySelector("#cSalvar").after(papel);
     if (pode("clientes:editar")) {
       const u = document.createElement("button"); u.className = "botao sec"; u.style.marginTop = "8px"; u.textContent = "Unificar com cadastro repetido";
       u.onclick = () => unificarPessoa(cliente); f.querySelector("#cSalvar").after(u);
@@ -1374,6 +1399,20 @@ function fichaCliente(cliente) {
     };
     f.querySelectorAll("[data-sit]").forEach((x) => x.onclick = () => mostrarContas(x.dataset.sit));
     mostrarContas("abertas");
+  });
+}
+
+const PAPEIS_CLIENTE = [["ficha", "Ficha cadastral", "Os dados do cliente"], ["spc_inclusao", "Carta de inclusão no SPC", "Com as contas vencidas em aberto"],
+  ["spc_exclusao", "Carta de exclusão do SPC", "Depois que o cliente pagou"]];
+function documentosCliente(cliente) {
+  abrirFolha("Papéis de " + cliente.nome, `<div class="lista">${PAPEIS_CLIENTE.map(([k, r, d]) => `<button class="item" data-papel="${k}"><div class="meio">
+    <div class="titulo">${r}</div><div class="sub">${d}</div></div></button>`).join("")}</div><div class="erro" id="dErro" role="alert"></div>
+    <button class="botao sec" id="dVoltar" style="margin-top:10px">Voltar ao cliente</button>`, (f) => {
+    f.querySelector("#dVoltar").onclick = () => fichaCliente(cliente);
+    f.querySelectorAll("[data-papel]").forEach((b) => b.onclick = async () => {
+      const erro = f.querySelector("#dErro"); erro.textContent = "";
+      try { await baixar(`/api/clientes/documento?tipo=${b.dataset.papel}&cliente_id=${cliente.id}`, `${b.dataset.papel}-${cliente.id}.pdf`); } catch (e) { erro.textContent = e.message; }
+    });
   });
 }
 
@@ -1813,6 +1852,7 @@ async function telaVender() { desta();
     desenharItens();
   };
   $("vCli").oninput = () => { vendaAtual.pedCli = $("vCli").value; };
+  $("vCli").onchange = () => avisosDaVenda(clientePeloNome(clientes, $("vCli").value.trim()));
   const por = (p, qtd = 1) => {
     const atual = carrinho.itens.get(p.id);
     carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + qtd, desconto: atual ? atual.desconto || 0 : 0 });

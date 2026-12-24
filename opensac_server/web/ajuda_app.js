@@ -33,7 +33,9 @@ const AJUDA_APP = {
   clientes: ["Clientes", "O cadastro dos clientes e o crediário de cada um.", [
     "Busque pelo nome, apelido, CPF ou telefone.",
     "☎ liga e WA abre o WhatsApp do cliente.",
-    "Toque no cliente para ver quanto ele deve e receber uma parcela."]],
+    "Toque no cliente para ver quanto ele deve e receber uma parcela.",
+    "“Aviso” no cadastro: o texto aparece quando alguém escolhe este cliente numa venda.",
+    "“Ficha e cartas do SPC” faz os papéis em PDF para imprimir ou mandar."]],
   contas: ["Contas", "O que a loja tem a receber dos clientes e a pagar aos fornecedores.", [
     "Escolha Receber ou Pagar em cima.",
     "Toque numa conta para dar baixa (receber ou pagar). Os juros de atraso já vêm calculados."]],

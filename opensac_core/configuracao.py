@@ -351,6 +351,14 @@ def definir(con, chave: str, valor) -> None:
     if chave in ("moeda_singular", "moeda_plural"):
         if not valor or len(valor) > 20:
             raise ErroNegocio("nome da moeda: até 20 letras")
+    if chave == "caixa_troco_padrao":
+        valor = (valor.replace(".", "").replace(",", ".") if "," in valor else valor) or "0"
+        try:
+            certo = 0 <= float(valor) <= 1_000_000
+        except ValueError:
+            certo = False
+        if not certo:
+            raise ErroNegocio("troco inicial do caixa: use um valor em reais (ex.: 50,00)")
     if chave in ("venda_desconto_maximo", "juros_padrao"):
         try:
             v = float(valor.replace(",", "."))

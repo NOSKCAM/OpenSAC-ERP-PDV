@@ -77,6 +77,17 @@ def _tabela(tabela):
     return CAMPOS[tabela]
 
 
+VARIAS_LINHAS = {"aviso", "observacoes"}  # campos em que a quebra de linha é da pessoa e fica
+
+
+def texto_do_campo(campo: str, valor) -> str | None:
+    """Tira espaços sobrando; em Aviso e Observações mantém as linhas como foram digitadas."""
+    texto = str(valor if valor is not None else "")
+    if campo not in VARIAS_LINHAS:
+        return " ".join(texto.split()) or None
+    return "\n".join(" ".join(linha.split()) for linha in texto.splitlines()).strip() or None
+
+
 def _limpar(tabela, dados: dict, parcial: bool) -> dict:
     """Mantém só campos conhecidos, converte tipos e valida. Campo vazio vira NULL (ou 0 nos números)."""
     campos, saida = _tabela(tabela), {}
@@ -105,8 +116,7 @@ def _limpar(tabela, dados: dict, parcial: bool) -> dict:
                                   f"{nome} grande demais (o código de barras foi lido no campo errado?)")
             saida[nome] = numero
         else:
-            texto = " ".join(str(valor if valor is not None else "").split())
-            saida[nome] = texto or None
+            saida[nome] = texto_do_campo(nome, valor)
     if "documento" in saida:
         saida["documento"] = normalizar_documento(saida["documento"])
     for campo, nome in DATAS.items():
