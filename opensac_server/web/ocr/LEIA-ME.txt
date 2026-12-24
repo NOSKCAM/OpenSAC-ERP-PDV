@@ -1,0 +1,7 @@
+Leitor de texto de fotos (OCR) usado em Compras > "Foto da lista", rodando só no celular (a foto não sai do aparelho).
+
+- tesseract.js 5.1.1 (tesseract.min.js, worker.min.js) — licença Apache-2.0 — https://github.com/naptha/tesseract.js
+- tesseract.js-core 5.1.1 (Tesseract OCR compilado para WebAssembly) — licença Apache-2.0
+- Dados do português (por.traineddata, 4.0.0_best_int) do projeto tessdata — licença Apache-2.0,
+  pacote @tesseract.js-data/por 1.0.0 (MIT)
+Arquivos sem modificação, baixados do registro npm.

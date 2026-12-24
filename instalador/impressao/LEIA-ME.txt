@@ -1,0 +1,15 @@
+Impressão silenciosa do OpenSAC
+================================
+
+O arquivo "OpenSAC Impressao.exe" desta pasta é o SumatraPDF (https://www.sumatrapdfreader.org),
+leitor de PDF livre feito por Krzysztof Kowalczyk e colaboradores, distribuído sem alterações no
+código, só com outro nome de arquivo.
+
+Ele é software livre sob a licença GNU GPL versão 3 (texto completo em LICENCA-GPL-3.txt).
+O código-fonte está em https://github.com/sumatrapdfreader/sumatrapdf (a mesma versão deste arquivo
+aparece em Arquivo > Sobre, se abrir o programa). Se precisar de uma cópia do código-fonte
+desta versão, peça ao suporte do OpenSAC.
+
+O OpenSAC só chama este programa quando chega um pedido de impressão (pelo app de celular ou
+pelo próprio computador): ele imprime o PDF na impressora escolhida, sem abrir janela, e fecha
+sozinho. O OpenSAC é um programa separado e não faz parte do SumatraPDF.

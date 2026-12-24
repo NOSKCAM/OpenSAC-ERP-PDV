@@ -1,0 +1,15 @@
+Acesso remoto do OpenSAC
+========================
+
+O instalador "rustdesk.msi" desta pasta é o RustDesk (https://rustdesk.com), programa de acesso
+remoto livre feito pela Purslane Ltd. e colaboradores, distribuído sem nenhuma alteração.
+
+Ele é software livre sob a licença GNU AGPL versão 3 (texto completo em LICENCA-AGPL-3.txt).
+O código-fonte está em https://github.com/rustdesk/rustdesk. A versão incluída está escrita em
+VERSAO.txt, e o código-fonte dessa versão fica na etiqueta (tag) de mesmo nome nesse endereço.
+Se precisar de uma cópia do código-fonte desta versão, peça ao suporte do OpenSAC.
+
+O OpenSAC só usa o RustDesk quando o administrador pede um acesso remoto pelo app de celular:
+o computador gera uma senha que vale 2 horas e devolve o ID e a senha só para o administrador.
+Cada computador pode recusar isso em Configurações locais. O OpenSAC é um programa separado e não
+faz parte do RustDesk.

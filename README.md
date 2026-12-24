@@ -1,0 +1,42 @@
+<p align="center"><img src="opensac_terminal/assets/logo.png" width="128" alt="Logo do OpenSAC"></p>
+
+# OpenSAC ERP e PDV
+
+Sistema de gestão e ponto de venda para o comércio, leve o bastante para computadores simples.
+Funciona no Windows e no celular, com os dados guardados no computador da loja.
+
+## O que ele faz
+
+- **Vendas e PDV:** orçamento, desconto, pagamento dividido, crediário, Pix, devolução e troca.
+- **Produtos e estoque:** tabelas de preço, promoções, embalagens, inventário e etiquetas.
+- **Compras:** entrada de nota, importação de XML, planilha ou foto da lista.
+- **Financeiro:** caixa, contas a receber e a pagar, cheques, cartões, boletos e contas bancárias.
+- **Cadastros:** clientes, fornecedores, vendedores e usuários com permissões.
+- **Relatórios e impressão:** bobina, A4 e etiquetas, com modelos que dá para mudar.
+- **App de celular:** consulta e venda, avisos no celular e modo sem servidor, só no aparelho.
+- **Ramos de comércio:** já vem com campos prontos para mercado, roupa, oficina, restaurante e outros.
+- **Backup:** automático, e com leitura de dados do Tecnobyte SAC.
+
+O OpenSAC não emite nota fiscal (NF-e ou NFC-e).
+
+## Partes do programa
+
+| Pasta | O que é |
+|---|---|
+| `opensac_core` | Regras do sistema e banco de dados (SQLite) |
+| `opensac_server` | Servidor da loja e app de celular |
+| `opensac_terminal` | Programa do computador |
+| `opensac_vendedor` | OpenSAC Portátil, para o vendedor externo |
+| `opensac_backup` | Programa de backup |
+| `opensac_vault` | Importação e exportação de dados |
+| `opensac_printcraft` | Modelos de impressão |
+| `instalador` | Montagem do instalador do Windows |
+
+Feito em Python 3.12, com SQLite e Tkinter. O app é um site instalável (PWA).
+
+## Licença
+
+**Todos os direitos reservados.** O código está aqui só para consulta: usar, copiar, modificar ou
+distribuir depende de autorização por escrito. Veja [LICENSE](LICENSE).
+
+Os componentes de terceiros seguem as próprias licenças: [AVISOS-DE-TERCEIROS.md](AVISOS-DE-TERCEIROS.md).

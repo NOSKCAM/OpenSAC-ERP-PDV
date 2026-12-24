@@ -1,0 +1,69 @@
+/* Tela grande (computador): só vale com a classe "grande" no <html>, posta por telagrande.js. O celular não usa nada daqui. */
+.menu-pc, .faixa-pc { display:none; }
+.grande { --barra:0px; --faixa:118px; scroll-padding-top:calc(var(--faixa) + 44px); }
+.grande .abas, .grande .voltar-mais, .grande #subtitulo { display:none !important; }
+.grande .topo { padding:6px 14px; min-height:48px; gap:8px; z-index:8; border-bottom:1px solid var(--linha); background:var(--cartao); }
+.grande .topo img { width:30px; height:30px; }
+.grande .topo h1 { order:0; text-align:right; font-size:16px; }
+.grande .icone-btn { min-height:36px; min-width:38px; padding:6px; }
+
+.grande .menu-pc { display:flex; gap:2px; position:relative; }
+.menu-pc > div { position:relative; }
+.menu-pc .abre { background:none; border:0; border-radius:8px; padding:7px 12px; font-size:15px; }
+.menu-pc .abre:hover, .menu-pc .abre[aria-expanded="true"] { background:var(--marca-clara); color:var(--marca-escura); }
+.menu-pc .caixa { position:absolute; top:calc(100% + 6px); left:0; min-width:270px; max-height:calc(100vh - 70px); overflow-y:auto; background:var(--cartao);
+  border:1px solid var(--linha); border-radius:10px; padding:5px; box-shadow:0 12px 30px rgba(0,0,0,.22); z-index:20; }
+.menu-pc .caixa button { display:flex; justify-content:space-between; gap:22px; width:100%; background:none; border:0; border-radius:7px; padding:6px 10px; text-align:left; font-size:14px; white-space:nowrap; }
+.menu-pc .caixa button:hover, .menu-pc .caixa button:focus { background:var(--marca-clara); color:var(--marca-escura); outline:0; }
+.menu-pc .caixa hr { border:0; border-top:1px solid var(--linha); margin:5px 8px; }
+.menu-pc kbd, .tecla { font:inherit; font-size:12px; color:var(--suave); }
+
+.grande .faixa-pc { display:flex; gap:2px; position:sticky; top:48px; z-index:5; background:var(--fundo); border-bottom:1px solid var(--linha); padding:5px 10px; }
+.faixa-pc button { flex:1 1 0; min-width:0; max-width:104px; background:none; border:0; border-radius:10px; padding:4px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; color:var(--tinta); }
+.faixa-pc button span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.faixa-pc button:hover { background:var(--cartao); }
+.faixa-pc button[aria-current="page"] { background:var(--marca-clara); color:var(--marca-escura); }
+.faixa-pc :is(.ico, .ico-quadro, svg) { width:32px; height:32px; } .faixa-pc .ico-quadro svg { width:20px; height:20px; }
+
+.grande main { max-width:980px; padding:12px 18px 96px; }
+.grande:is([data-tela="produtos"], [data-tela="clientes"], [data-tela="vendas"], [data-tela="contas"], [data-tela="compras"], [data-tela="fornecedores"], [data-tela="vender"]) main { max-width:none; }
+.grande #conteudo .botao { width:auto; min-height:40px; padding:8px 18px; }
+.grande #conteudo .pilha { display:flex; flex-wrap:wrap; }
+.grande #conteudo .grade2 { grid-template-columns:repeat(4, 1fr); }
+.grande #conteudo :is(.campo-ent, .busca input) { min-height:40px; padding-top:7px; padding-bottom:7px; }
+.grande .busca svg { top:9px; } .grande .quadrado { min-height:40px; min-width:44px; }
+.grande #conteudo .segmento { max-width:620px; }
+.grande #conteudo .item { padding:8px 14px; min-height:0; }
+.grande #conteudo .lista > .item > .meio:not(:has(> .meio, input, select)) { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); column-gap:16px; align-items:center; }
+.grande #conteudo .lista > .item > .lado { min-width:130px; }
+.grande #vTab { max-width:calc(50% - 5px); }
+.grande #conteudo button.item:hover { background:var(--marca-clara); }
+.grande .menu .ico { width:30px; height:30px; }
+
+/* tabela das listas principais */
+.grade-pc { border:1px solid var(--linha); border-radius:10px; background:var(--cartao); overflow:clip; }
+.grade-pc table { border-collapse:collapse; width:100%; font-size:14px; }
+.grade-pc th { position:sticky; top:var(--faixa); z-index:2; background:var(--cartao); border-bottom:2px solid var(--linha); padding:0; text-align:left; font-weight:600; color:var(--suave); white-space:nowrap; }
+.grade-pc th > * { display:block; width:100%; background:none; border:0; padding:8px 10px; text-align:inherit; font-weight:inherit; }
+.grade-pc th button:hover { color:var(--marca-escura); }
+.grade-pc td { padding:6px 10px; border-bottom:1px solid var(--linha); border-right:1px solid var(--linha); max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.grade-pc :is(td, th):last-child { border-right:0; } .grade-pc tr:last-child td { border-bottom:0; }
+.grade-pc .larga { max-width:0; width:34%; font-weight:600; }
+.grade-pc .d { text-align:right; font-variant-numeric:tabular-nums; }
+.grade-pc tbody tr { cursor:default; user-select:none; scroll-margin:170px 0 96px; }
+.grade-pc tbody tr:hover { background:color-mix(in srgb, var(--marca) 6%, transparent); }
+.grade-pc tbody tr.marcada { background:var(--marca-clara); color:var(--marca-escura); }
+.grade-pc td .add, .grade-pc td .qtd button { display:inline-grid !important; place-items:center; min-width:30px; min-height:26px; width:30px; height:26px; font-size:15px !important; border-radius:7px; }
+.grade-pc td .qtd { justify-content:flex-end; }
+.dica-pc { font-size:13px; color:var(--suave); margin:8px 2px; }
+.grande #vSugestoes .item.marcada { background:var(--marca-clara); }
+.grande #vSugestoes .lista { max-width:760px; }
+
+/* janelas no meio da tela, como no programa */
+.grande .folha { inset:0; margin:auto; height:fit-content; max-height:92vh; max-width:680px; border-radius:16px; box-shadow:0 24px 70px rgba(0,0,0,.35); padding-bottom:16px; }
+.grande .folha .puxador { visibility:hidden; height:0; margin:0; }
+.grande .total-fixo { max-width:none; bottom:0; padding:10px 22px; }
+.grande .carrinho { left:auto; right:22px; width:420px; bottom:18px; }
+.calc-pc { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:10px; }
+.calc-pc button { min-height:44px; border:1px solid var(--linha); border-radius:10px; background:var(--cartao); font-size:18px; }
+@media (max-width:1180px) { .faixa-pc button { font-size:11px; } .menu-pc .abre { padding:7px 8px; font-size:14px; } }

@@ -1,0 +1,11 @@
+{
+  "name": "OpenSAC",
+  "short_name": "OpenSAC",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2ef",
+  "theme_color": "#15803d",
+  "lang": "pt-BR",
+  "icons": [{ "src": "icone.jpg", "sizes": "1024x1024", "type": "image/jpeg", "purpose": "any" }]
+}

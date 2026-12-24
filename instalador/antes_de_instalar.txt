@@ -1,0 +1,21 @@
+﻿ANTES DE INSTALAR: LEIA (1 minuto)
+
+Antivírus como o Panda e o Windows Defender às vezes bloqueiam programas novos
+que ainda não são conhecidos (o OpenSAC é novo e gratuito, sem certificado pago).
+Isso NÃO quer dizer que tenha vírus, mas pode travar a instalação ou apagar arquivos.
+
+O que este instalador já faz sozinho:
+  - Windows Defender: libera só as pastas do OpenSAC
+    (C:\Program Files\OpenSAC e C:\ProgramData\OpenSAC). Nada mais é liberado.
+
+Se você usa Panda, Avast, AVG, Kaspersky, Norton ou outro:
+  1. Feche este instalador.
+  2. Rode o "Preparar-o-computador.bat" (vem junto com o Setup na página de
+     download). Ele descobre qual antivírus está instalado, abre a tela dele
+     e mostra o passo a passo para liberar o OpenSAC.
+  3. Depois abra o OpenSAC-Setup.exe de novo.
+
+Se o antivírus mostrar "Arquivo suspeito detectado":
+  clique em "Mais opções" > "Permitir" / "Restaurar" (nunca em "Neutralizar").
+
+Passo a passo completo com fotos: menu Ajuda do OpenSAC > Passo a passo > Antivírus.

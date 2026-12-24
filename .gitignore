@@ -1,0 +1,28 @@
+# chaves, bancos de dados e backups nunca sobem
+chaves/*.chave
+*.chave
+github.json
+# bancos de dados, backups e dados reais
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.fdb
+*.bkp
+*.gbk
+*.sqlite*
+# gerados
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.spec
+*.opensac-atualizacao
+instalador/Output/
+.firebase/
+firebase-debug.log
+# o programa do modo sozinho: montado por instalador/modo_sozinho.mjs na hora de publicar
+opensac_server/web/sozinho/pyodide/
+opensac_server/web/sozinho/programa.zip

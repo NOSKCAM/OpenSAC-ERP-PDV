@@ -1,0 +1,2401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15803d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.jpg">
+<link rel="apple-touch-icon" href="icone.jpg">
+<title>OpenSAC</title>
+<style>
+  :root {
+    --fundo:#eef2ef; --cartao:#ffffff; --tinta:#13201a; --suave:#5b6b63; --linha:#d5ddd8;
+    --marca:#15803d; --marca-escura:#0f5c2c; --marca-clara:#dcf3e4; --alerta:#b45309; --erro:#b91c1c;
+    --barra:64px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-tema="claro"]) { --fundo:#0f1512; --cartao:#17201b; --tinta:#e7efea; --suave:#93a39a; --linha:#26332c;
+            --marca:#34c26b; --marca-escura:#7fe0a5; --marca-clara:#173b26; --alerta:#f0a64a; --erro:#f17070; }
+  }
+  :root[data-tema="escuro"] { --fundo:#0f1512; --cartao:#17201b; --tinta:#e7efea; --suave:#93a39a; --linha:#26332c;
+            --marca:#34c26b; --marca-escura:#7fe0a5; --marca-clara:#173b26; --alerta:#f0a64a; --erro:#f17070; }
+  :root[data-tema="escuro"], :root:not([data-tema="claro"]) { color-scheme: light dark; }
+  .total-fixo { position:fixed; left:0; right:0; bottom:calc(var(--barra) + env(safe-area-inset-bottom) + 6px); z-index:5; max-width:720px; margin:0 auto;
+                display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--cartao); border-top:1px solid var(--linha);
+                box-shadow:0 -6px 16px rgba(0,0,0,.08); }
+  .total-fixo .meio { flex:1; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--fundo); color:var(--tinta);
+               font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .num { font-variant-numeric:tabular-nums; }
+  [hidden] { display:none !important; }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:3px solid var(--marca); outline-offset:2px; }
+
+  /* topo */
+  .topo { position:sticky; top:0; z-index:5; background:var(--fundo);
+          padding:calc(env(safe-area-inset-top) + 12px) 16px 8px; display:flex; align-items:center; gap:10px; }
+  .topo img { width:34px; height:34px; border-radius:9px; }
+  .topo h1 { font-size:18px; margin:0; line-height:1.15; flex:1; min-width:0; }
+  .topo h1 small { display:block; font-size:13px; font-weight:400; color:var(--suave); }
+  .relogio { font-variant-numeric:tabular-nums; font-size:15px; font-weight:600; color:var(--tinta); letter-spacing:.02em; white-space:nowrap; }
+  dialog.pede-senha { border:0; border-radius:18px; padding:18px; width:min(92vw, 380px); background:var(--cartao, #fff); color:var(--tinta); }
+  dialog.pede-senha::backdrop { background:rgba(0,0,0,.45); }
+  dialog.pede-senha h3 { margin:0 0 4px; font-size:18px; }
+  .aviso-caixa { background:color-mix(in srgb, #f59e0b 16%, var(--cartao)); border:1px solid color-mix(in srgb, #f59e0b 45%, var(--linha)); border-radius:12px; padding:12px 14px; margin:4px 0 12px; line-height:1.45; }
+  .icone-btn { background:none; border:0; padding:8px; border-radius:10px; color:var(--suave); min-width:44px; min-height:44px; }
+  #tituloTela { display:block; }
+  #seloTeste { white-space:nowrap; }
+  @media (max-width:400px) {
+    .topo { display:grid; grid-template-columns:auto 1fr auto auto auto; column-gap:6px; align-items:center; }
+    .topo img { grid-row:1 / span 2; }
+    .topo h1 { grid-column:2; grid-row:1; }
+    .relogio { grid-column:2; grid-row:2; justify-self:start; color:var(--suave); }
+    .topo .icone-btn { grid-row:1 / span 2; }
+  }
+  @media (max-width:430px) { .topo { gap:4px; padding-left:12px; padding-right:8px; } .topo h1 { font-size:16px; }
+    .icone-btn { min-width:40px; padding:6px; } .topo img { width:32px; height:32px; } .relogio { font-size:13px; } }
+
+  main { padding:4px 16px calc(var(--barra) + env(safe-area-inset-bottom) + 90px); max-width:720px; margin:0 auto; }
+  .voltar-mais { max-width:720px; margin:0 auto; padding:0 16px; }
+  .voltar-mais button { display:inline-flex; align-items:center; gap:2px; background:none; border:0; color:var(--marca); font:inherit; font-weight:600;
+    font-size:15px; padding:6px 10px 6px 2px; min-height:36px; border-radius:10px; }
+  h2 { font-size:15px; font-weight:600; color:var(--suave); margin:18px 2px 8px; }
+
+  /* barra de baixo */
+  .abas { position:fixed; left:0; right:0; bottom:0; z-index:6; display:flex; background:var(--cartao);
+          border-top:1px solid var(--linha); padding:6px 6px calc(env(safe-area-inset-bottom) + 6px); }
+  .abas button { flex:1; background:none; border:0; display:flex; flex-direction:column; align-items:center; gap:2px;
+                 font-size:12px; color:var(--suave); padding:4px 0; min-height:52px; }
+  .abas svg { width:24px; height:24px; padding:3px 14px; box-sizing:content-box; border-radius:16px; }
+  .abas button[aria-current="page"] { color:var(--marca-escura); font-weight:600; }
+  .abas button[aria-current="page"] svg { background:var(--marca-clara); }
+
+  /* blocos */
+  .destaque { background:var(--marca); color:#fff; border-radius:18px; padding:18px 18px 16px; margin-top:6px; }
+  .destaque .rotulo { font-size:14px; opacity:.85; }
+  .destaque .valor { font-size:34px; font-weight:700; letter-spacing:-.5px; }
+  .destaque .detalhe { font-size:14px; opacity:.9; }
+  .grade2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .mini { background:var(--cartao); border:1px solid var(--linha); border-radius:14px; padding:12px; text-align:left; width:100%; }
+  .mini .rotulo { font-size:13px; color:var(--suave); }
+  .mini .valor { font-size:19px; font-weight:650; }
+  .mini.atencao .valor { color:var(--alerta); }
+  .lista { background:var(--cartao); border:1px solid var(--linha); border-radius:14px; overflow:hidden; }
+  .item { display:flex; gap:12px; align-items:center; padding:12px 14px; border-top:1px solid var(--linha);
+          background:none; border-left:0; border-right:0; border-bottom:0; width:100%; text-align:left; }
+  .item:first-child { border-top:0; }
+  .item .meio { flex:1; min-width:0; }
+  .item .titulo { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .sub { font-size:13px; color:var(--suave); }
+  .item .lado { text-align:right; white-space:nowrap; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; background:var(--marca-clara); color:var(--marca-escura); }
+  .faixa-tecnobyte { margin:8px 16px 0; font-size:13px; color:var(--suave); }
+  .faixa-tecnobyte.erro { color:var(--erro); }
+  .tag.alerta { background:color-mix(in srgb, var(--alerta) 15%, transparent); color:var(--alerta); }
+  .tag.erro { background:color-mix(in srgb, var(--erro) 15%, transparent); color:var(--erro); }
+  .vazio { color:var(--suave); padding:22px 14px; text-align:center; }
+  .mais { font-size:13px; color:var(--suave); text-align:center; padding:10px; }
+
+  .busca { position:relative; margin:6px 0 10px; }
+  .busca input { width:100%; border:1px solid var(--linha); background:var(--cartao); border-radius:12px;
+                 padding:12px 14px 12px 42px; min-height:48px; }
+  .busca svg { position:absolute; left:13px; top:13px; width:22px; height:22px; color:var(--suave); }
+  .segmento { display:flex; background:var(--cartao); border:1px solid var(--linha); border-radius:12px; padding:3px; gap:3px; margin:6px 0 10px; }
+  .segmento button { flex:1; border:0; background:none; border-radius:9px; padding:9px 4px; color:var(--suave); min-height:40px; }
+  .segmento button[aria-pressed="true"] { background:var(--marca); color:#fff; font-weight:600; }
+
+  .botao { background:var(--marca); color:#fff; border:0; border-radius:12px; padding:13px 18px; font-weight:600; min-height:48px; width:100%; }
+  a.botao { display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; box-sizing:border-box; }
+  .botao.sec { background:var(--cartao); color:var(--tinta); border:1px solid var(--linha); }
+  .botao:disabled { opacity:.5; }
+  .add { background:var(--marca-clara); color:var(--marca-escura); border:0; border-radius:10px; min-width:44px; min-height:40px; font-size:22px; font-weight:600; }
+  .erro { color:var(--erro); min-height:1.3em; font-size:14px; margin:6px 0; }
+  label.campo { display:block; font-size:14px; color:var(--suave); margin:10px 0 4px; }
+  .campo-ent { width:100%; border:1px solid var(--linha); background:var(--cartao); border-radius:12px; padding:12px; min-height:48px; }
+
+  /* carrinho flutuante */
+  .carrinho { position:fixed; left:12px; right:12px; bottom:calc(var(--barra) + env(safe-area-inset-bottom) + 14px); z-index:5;
+              max-width:696px; margin:0 auto; display:flex; align-items:center; gap:12px; background:var(--tinta); color:var(--fundo);
+              border:0; border-radius:16px; padding:12px 16px; box-shadow:0 8px 24px rgba(0,0,0,.25); text-align:left; }
+  .carrinho .meio { flex:1; }
+  .carrinho b { font-size:17px; }
+
+  /* folha de baixo */
+  .veu { position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:9; }
+  .folha { position:fixed; left:0; right:0; bottom:0; z-index:10; background:var(--fundo); border-radius:20px 20px 0 0;
+           max-height:88vh; max-height:88dvh; overflow-y:auto; overscroll-behavior:contain; padding:10px 16px calc(env(safe-area-inset-bottom) + 16px);
+           max-width:720px; margin:0 auto; scroll-padding:76px 0 96px; scrollbar-width:thin; scrollbar-color:var(--linha) transparent; }
+  .folha::-webkit-scrollbar { width:6px; }
+  .folha::-webkit-scrollbar-thumb { background:var(--linha); border-radius:3px; }
+  .topo-folha { position:sticky; top:-10px; z-index:2; background:var(--fundo); margin:-10px -16px 0; padding:10px 16px 4px; touch-action:none; }
+  .linha-titulo { display:flex; align-items:center; gap:8px; }
+  .linha-titulo h3 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fechar-folha { flex:none; width:44px; height:44px; border-radius:50%; border:1px solid var(--linha); background:var(--cartao);
+                  color:var(--tinta); font-size:18px; }
+  .folha .puxador { width:40px; height:5px; border-radius:3px; background:var(--linha); margin:0 auto 10px; }
+  .folha h3 { margin:4px 0 8px; font-size:19px; }
+  .qtd { display:flex; align-items:center; gap:8px; }
+  .qtd button { width:36px; height:36px; border-radius:10px; border:1px solid var(--linha); background:var(--cartao); font-size:18px; }
+  @media (prefers-reduced-motion: no-preference) { .folha { animation:sobe .18s ease-out; } }
+  @keyframes sobe { from { transform:translateY(30px); opacity:.6; } }
+
+  /* login */
+  .login { min-height:100vh; display:flex; flex-direction:column; justify-content:center; padding:24px; max-width:420px; margin:0 auto; }
+  .login img { width:84px; height:84px; border-radius:20px; display:block; margin:0 auto 10px; }
+  .login h1 { text-align:center; margin:0 0 4px; font-size:26px; }
+  .login p.suave { text-align:center; color:var(--suave); margin:0 0 18px; }
+  .marca-check { display:flex; gap:10px; align-items:center; margin:14px 0 6px; color:var(--suave); font-size:15px; }
+  .marca-check input { flex:none; width:22px; height:22px; accent-color:var(--marca); }
+  .linha-acoes { display:flex; gap:8px; margin:6px 0 10px; }
+  .linha-acoes .busca { flex:1; margin:0; }
+  .quadrado { min-width:48px; min-height:48px; border-radius:12px; border:1px solid var(--linha); background:var(--cartao);
+              display:grid; place-items:center; color:var(--marca-escura); }
+  .quadrado svg { width:24px; height:24px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0; }
+  .chips button { border:1px solid var(--linha); background:var(--cartao); border-radius:99px; padding:10px 16px; min-height:44px; }
+  .chips button[aria-pressed="true"] { background:var(--marca); border-color:var(--marca); color:#fff; font-weight:600; }
+  .rolagem { overflow-x:auto; border:1px solid var(--linha); border-radius:12px; background:var(--cartao); }
+  .tabela { border-collapse:collapse; width:100%; font-size:14px; }
+  .tabela th, .tabela td { padding:9px 10px; text-align:left; border-bottom:1px solid var(--linha); }
+  .tabela th { color:var(--suave); font-weight:600; white-space:nowrap; } .tabela tfoot td { font-weight:700; border-bottom:0; }
+  .ico { width:40px; height:40px; object-fit:contain; flex:none; }
+  .ico-quadro { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; color:#fff; flex:none; }
+  .ico-quadro svg, .menu .ico-quadro svg { width:22px; height:22px; color:#fff; }
+  .abas .ico { width:28px; height:28px; } .abas .ico-quadro { width:28px; height:28px; border-radius:8px; } .abas button .ico-quadro svg { width:18px; height:18px; padding:0; background:none !important; }
+  .abas button[aria-current="page"] :is(.ico, .ico-quadro) { box-shadow:0 0 0 4px var(--marca-clara); border-radius:9px; }
+  .escuro .ico { filter:drop-shadow(0 0 .6px #dbe7f5) drop-shadow(0 0 .6px #dbe7f5); }
+  .amostra { display:flex; gap:12px; margin-top:10px; align-items:center; color:var(--marca); } .amostra > svg { width:26px; height:26px; }
+  .escolha-icones[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--marca); }
+  .lista > .item { content-visibility:auto; contain-intrinsic-size:auto 64px; }
+  .duas { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .duas > div { min-width:0; }
+  input[type="date"].campo-ent { min-width:0; max-width:100%; }
+  .pilha { display:grid; gap:8px; margin-top:12px; }
+  .grande { font-size:26px; font-weight:700; }
+  .menu .item { min-height:60px; }
+  .menu svg { width:26px; height:26px; color:var(--marca-escura); flex:none; }
+  #enviarPed, #pSalvar, #cSalvar, #rOk, #fOk { position:sticky; bottom:0; margin-top:10px; box-shadow:0 -10px 14px var(--fundo); }
+  .camera-caixa { position:relative; overflow:hidden; border-radius:14px; background:#000; }
+  video.camera { display:block; width:100%; background:#000; aspect-ratio:4/3; object-fit:cover; transform-origin:center; cursor:crosshair; }
+  .mira { position:absolute; left:12%; right:12%; top:32%; bottom:32%; border:2px solid rgba(255,255,255,.85); border-radius:10px;
+    box-shadow:0 0 0 999px rgba(0,0,0,.25); pointer-events:none; }
+  .cam-zoom { display:flex; align-items:center; gap:10px; margin:6px 0; }
+  .cam-zoom input { flex:1; min-height:44px; }
+  .cam-botoes { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
+  .cam-botoes .botao { flex:1 1 40%; }
+</style>
+<link rel="stylesheet" href="telagrande.css">
+</head>
+<body>
+
+<section id="telaEntrada" class="login" hidden>
+  <img src="icone.jpg" alt="">
+  <h1>OpenSAC</h1>
+  <p class="suave">Como você quer usar?</p>
+  <div class="erro" id="erroEntrada" role="alert"></div>
+  <div class="lista">
+    <button class="item" id="entrarServidor"><div class="meio"><div class="titulo">Conectar ao servidor</div><div class="sub">Usa os dados do computador da loja</div></div><span aria-hidden="true">›</span></button>
+    <button class="item" id="entrarSozinho"><div class="meio"><div class="titulo">Usar só neste aparelho</div><div class="sub">Programa completo, sem computador e sem internet depois da primeira vez</div></div><span aria-hidden="true">›</span></button>
+  </div>
+  <button class="botao sec" id="btnDemoEntrada" style="margin-top:16px">Testar com dados de exemplo</button>
+  <p class="suave" style="font-size:13px;margin-top:8px">O teste fica só neste aparelho e não mexe em loja nenhuma.</p>
+</section>
+
+<section id="telaLogin" class="login" hidden>
+  <img src="icone.jpg" alt="">
+  <h1 id="nomeLoja">OpenSAC</h1>
+  <p class="suave">Entre com o seu usuário do sistema</p>
+  <p class="vazio" id="abrindoSozinho" role="status" hidden></p>
+  <form id="formLogin" autocomplete="on">
+    <p class="sub" id="primeiroAcesso" hidden>Primeiro acesso: usuário <b>ADM</b>, senha <b>12345</b>. Troque a senha depois de entrar.</p>
+    <div id="blocoServidor" hidden>
+      <label class="campo" for="servidor">Endereço do servidor da loja</label>
+      <input class="campo-ent" id="servidor" inputmode="url" autocapitalize="none" placeholder="https://loja.seudominio.com.br">
+    </div>
+    <label class="campo" for="login">Usuário</label>
+    <input class="campo-ent" id="login" autocomplete="username" autocapitalize="none" required>
+    <label class="campo" for="senha">Senha</label>
+    <input class="campo-ent" id="senha" type="password" autocomplete="current-password" required>
+    <label class="marca-check"><input type="checkbox" id="manter"> Manter conectado neste aparelho</label>
+    <div class="erro" id="erroLogin" role="alert"></div>
+    <button class="botao" type="submit">Entrar</button>
+  </form>
+  <button class="botao sec" id="btnLerPonte" style="margin-top:12px" hidden>Ler o QR Code de outro aparelho</button>
+  <button class="botao sec" id="btnDemo" style="margin-top:12px">Testar com dados de exemplo</button>
+  <button class="botao sec" id="btnMudarModo" style="margin-top:12px" hidden>Mudar a forma de entrar</button>
+  <button class="botao sec" id="btnProblemas" style="margin-top:12px">Problemas para entrar?</button>
+</section>
+
+<section id="telaBloqueio" class="login" hidden>
+  <img src="icone.jpg" alt="">
+  <h1>Fora do horário</h1>
+  <p class="suave" id="textoBloqueio"></p>
+  <div class="pilha"><button class="botao" id="bTentar">Tentar de novo</button><button class="botao sec" id="bSairBloq">Sair</button></div>
+</section>
+
+<div id="telaApp" hidden>
+  <header class="topo">
+    <img src="logo.png" alt="OpenSAC">
+    <h1><span id="tituloTela">Início</span> <span class="tag" id="seloLiberado" hidden></span> <button class="tag alerta" id="seloTeste" hidden style="border:0;font:inherit;font-size:12px" aria-label="Modo de teste: toque para sair">Teste · sair</button><small id="subtitulo"></small></h1>
+    <time class="relogio" id="relogio" aria-label="Hora atual"></time>
+    <button class="icone-btn" id="btnAtualizar" aria-label="Atualizar">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <button class="icone-btn" id="btnConta" aria-label="Conta e sair">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+  </header>
+  <div class="voltar-mais" id="voltarMais" hidden><button type="button" id="btnVoltarMais" aria-label="Voltar ao menu Mais">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>Mais</button></div>
+  <div class="faixa-tecnobyte" id="faixaTecnobyte" role="status" hidden></div>
+  <main id="conteudo" aria-live="polite"></main>
+  <button class="carrinho" id="carrinho" hidden></button>
+  <nav class="abas" aria-label="Telas">
+    <button data-aba="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+    <button data-aba="vender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h4M7 16h4M15 12v4M13 14h4"/></svg>Vender</button>
+    <button data-aba="vendas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>Vendas</button>
+
+    <button data-aba="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>Clientes</button>
+    <button data-aba="mais"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mais</button>
+  </nav>
+</div>
+<div id="camadaFolha"></div>
+
+<script src="icones.js"></script>
+<script src="sozinho.js"></script>
+<script src="copias.js"></script>
+<script src="ponte.js"></script>
+<script src="ramo.js"></script>
+<script src="passos.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const MOSTRAR = 60;  // primeira leva: não desenha milhares de linhas de uma vez
+let mostrar = MOSTRAR;
+const verMais = (total) => (total > mostrar ? `<p class="mais">Mostrando ${mostrar} de ${total}.</p><button class="botao sec" data-vermais>Mostrar mais</button>` : "");
+document.addEventListener("input", (ev) => { if (ev.isTrusted) mostrar = MOSTRAR; }, true);  // outra busca volta à primeira leva
+document.addEventListener("click", (ev) => {
+  if (!ev.target.closest("[data-vermais]")) return;
+  mostrar *= 5;
+  const busca = ev.target.closest(".folha, #conteudo").querySelector(".busca input");
+  if (busca) busca.dispatchEvent(new Event("input"));  // a lista da tela se redesenha pela própria busca
+});
+const guarda = () => (localStorage.getItem("manter") === "1" ? localStorage : sessionStorage);
+let token = localStorage.getItem("token") || sessionStorage.getItem("token");
+let base = (localStorage.getItem("servidor") || "").replace(/\/+$/, "");
+let abaAtual = "inicio";
+const cache = {};
+const carrinho = { itens: new Map() };  // produto_id -> {produto, qtd}
+
+const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const dataBr = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+const semAcento = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+let demo = localStorage.getItem("demo") === "1";
+let demoPronto = null;
+function carregarDemo() {
+  if (!demoPronto) demoPronto = new Promise((ok, falha) => {
+    const sc = document.createElement("script"); sc.src = "demo.js"; sc.onload = ok;
+    sc.onerror = () => falha(new Error("Não carregou o modo de teste. Confira a internet."));
+    document.head.appendChild(sc);
+  });
+  return demoPronto;
+}
+// A leitura que uma tela pediu e chegou depois de a pessoa já ter ido para outra tela é descartada:
+// senão a resposta atrasada (internet lenta) aparecia por cima da tela nova.
+let visita = 0, daTela = 0;
+async function api(caminho, opcoes = {}) {
+  const pedidaEm = opcoes.method ? 0 : daTela, atrasada = () => pedidaEm && pedidaEm !== visita;
+  try {
+    const r = await chamarApi(caminho, opcoes);
+    if (!atrasada()) { if (pedidaEm) { daTela = pedidaEm; setTimeout(() => { daTela = 0; }, 0); } return r; }  // o que a tela pedir em seguida também é dela
+  } catch (e) { if (!atrasada()) throw e; }
+  return new Promise(() => {});
+}
+async function chamarApi(caminho, opcoes) {
+  if (demo) { await carregarDemo(); return window.demoApi(caminho, opcoes); }
+  let r;
+  try {
+    r = await pedirLoja(caminho, { ...opcoes, headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  } catch (e) {
+    if (sozinho || ponte) throw e;
+    throw new Error(base ? "Sem conexão com o servidor da loja. Confira a internet e o endereço." : "Sem conexão com o servidor.");
+  }
+  const corpo = await r.json().catch(() => ({}));
+  if (r.status === 401 && token) { encerrar(); throw new Error("Sua sessão terminou. Entre de novo."); }
+  if (r.status === 403 && corpo.fora_horario && token) { mostrarBloqueio(corpo.erro); throw new Error(corpo.erro); }
+  if (!r.ok) throw new Error(corpo.erro || "Erro " + r.status);
+  return corpo;
+}
+const post = (url, corpo) => api(url, { method: "POST", body: JSON.stringify(corpo) });
+// Mudança de configuração: pede a senha de quem está usando (contra toque sem querer). Fechar a janelinha = nada muda.
+function comSenha(url, corpo, oQue) {
+  return new Promise((resolve, reject) => {
+    const d = document.createElement("dialog");
+    d.className = "pede-senha";
+    d.innerHTML = `<form method="dialog"><h3>Confirme com sua senha</h3><p class="sub">${esc(oQue)}</p>
+      <label class="campo" for="psSenha">Senha de ${esc((eu && eu.login) || "usuário")}</label>
+      <input class="campo-ent" id="psSenha" type="password" autocomplete="current-password" enterkeyhint="done">
+      <div class="erro" role="alert"></div>
+      <div class="duas"><button type="button" class="botao sec" value="nao">Cancelar</button><button class="botao" value="ok">Confirmar</button></div></form>`;
+    document.body.appendChild(d);
+    const campo = d.querySelector("input"), erro = d.querySelector(".erro"), ok = d.querySelector('[value="ok"]');
+    const fim = () => { d.close(); d.remove(); };
+    d.querySelector('[value="nao"]').onclick = () => { fim(); reject(Object.assign(new Error("Nada foi mudado."), { cancelado: true })); };
+    d.addEventListener("cancel", () => { d.remove(); reject(Object.assign(new Error("Nada foi mudado."), { cancelado: true })); });
+    d.addEventListener("click", (e) => { if (e.target === d) d.querySelector('[value="nao"]').click(); });  // toque fora fecha
+    d.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!campo.value) { erro.textContent = "Digite sua senha."; campo.focus(); return; }
+      ok.disabled = true; erro.textContent = "";
+      try { const r = await post(url, { ...corpo, _senha: campo.value }); fim(); resolve(r); }
+      catch (x) { ok.disabled = false; erro.textContent = x.message; campo.select(); }
+    };
+    d.showModal(); campo.focus();
+  });
+}
+
+/* ---------- login ---------- */
+$("btnProblemas").onclick = () => solucionarEntrada();
+async function prepararLogin() {
+  if (mudandoModo) return;
+  $("telaApp").hidden = $("telaEntrada").hidden = true; $("telaLogin").hidden = false;
+  $("btnMudarModo").hidden = false; $("btnLerPonte").hidden = true; $("btnDemo").hidden = sozinho; $("primeiroAcesso").hidden = true;
+  if (sozinho) { $("blocoServidor").hidden = true; return prepararSozinho(); }
+  if (ponte) { $("btnDemo").hidden = true; return prepararPonte(); }
+  $("formLogin").hidden = false;
+  try {  // aberto pelo próprio servidor da loja: não precisa do endereço nem da escolha
+    const r = await pedirLoja("/api/publico");
+    if (!r.ok) throw new Error();
+    $("btnMudarModo").hidden = !base;
+    const p = await r.json();
+    if (p.empresa) $("nomeLoja").textContent = p.empresa;
+    $("blocoServidor").hidden = !base;
+  } catch (e) {
+    if (!modo) return telaEntrada();  // app da internet, primeira vez: escolhe como entrar
+    $("blocoServidor").hidden = false;
+  }
+  $("btnLerPonte").hidden = $("blocoServidor").hidden;
+  $("servidor").value = base;
+}
+$("formLogin").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); $("erroLogin").textContent = "";
+  if (!$("blocoServidor").hidden) {
+    let s = $("servidor").value.trim().replace(/\/+$/, "");
+    if (s && !/^https?:\/\//.test(s)) s = "https://" + s;
+    base = s; localStorage.setItem("servidor", base);
+  }
+  try {
+    const r = await post("/api/login", { login: $("login").value.trim(), senha: $("senha").value });
+    localStorage.setItem("manter", $("manter").checked ? "1" : "0");
+    token = r.token; guarda().setItem("token", token); $("senha").value = "";
+    iniciarApp();
+  } catch (e) { $("erroLogin").textContent = e.message; }
+});
+$("seloTeste").addEventListener("click", () => { if (confirm("Sair do modo de teste? Os dados de exemplo serão apagados.")) sair(false); });
+$("entrarServidor").addEventListener("click", () => { escolherModo("servidor"); prepararLogin(); });
+$("entrarSozinho").addEventListener("click", entrarSozinho);
+$("btnMudarModo").addEventListener("click", mudarModo);
+$("btnLerPonte").addEventListener("click", () => lerCodigo((c) => {
+  if (!usarCodigo(c)) { avisar("Este não é o código do OpenSAC. No aparelho principal, abra Mais e Outros aparelhos."); return true; }
+  fecharFolha(); prepararLogin(); return true;
+}, () => {}));
+for (const b of ["btnDemo", "btnDemoEntrada"]) $(b).addEventListener("click", async () => {
+  $("telaEntrada").hidden = true;
+  demo = true; localStorage.setItem("demo", "1");
+  try { await carregarDemo(); } catch (e) { demo = false; localStorage.removeItem("demo"); telaEntrada(e.message); return; }
+  token = "teste"; localStorage.setItem("token", token); iniciarApp();
+});
+function encerrar() {
+  if (demo) { demo = false; localStorage.removeItem("demo"); if (window.demoApagar) window.demoApagar(); }
+  token = null; localStorage.removeItem("token"); sessionStorage.removeItem("token");
+  carrinho.itens.clear(); fecharFolha();
+  eu = { permissoes: [] }; $("conteudo").innerHTML = "";  // nada da loja fica na tela nem na memória depois de sair
+  if (window.caches) caches.keys().then((ks) => ks.filter((k) => !k.startsWith("opensac-casca")).forEach((k) => caches.delete(k)));
+  prepararLogin();
+}
+async function sair(todos) {
+  await desinscreverAparelho();  // quem sai deste aparelho para de receber avisos aqui
+  try { await post(todos ? "/api/sair-todos" : "/api/logout", {}); } catch (e) { /* já saiu */ }
+  encerrar();
+}
+
+/* ---------- navegação ---------- */
+const TELAS = { inicio: "Início", vendas: "Vendas", produtos: "Produtos", clientes: "Clientes", contas: "Contas", mais: "Mais",
+  caixa: "Caixa", relatorios: "Relatórios", vender: "Vender", usuarios: "Usuários e horários", config: "Configurações",
+  aparencia: "Aparência", notificacoes: "Notificações", remoto: "Acesso remoto", copias: "Cópias de segurança", aparelhos: "Outros aparelhos", ramo: "Ramo da loja", listas: "Listas de pedido",
+  compras: "Compras", inventario: "Inventário", fornecedores: "Fornecedores", devolucao: "Devolução / troca", etiquetas: "Etiquetas de preço",
+  boletos: "Boletos", promocoes: "Promoções", lembretes: "Lembretes", telefones: "Lista telefônica", cheques: "Cheques", cartoes: "Cartões a receber",
+  conferencia: "Conferência de mercadoria", saidas: "Perdas, consumo e doações", banco: "Banco", tabelas: "Tabelas de preço", auditoria: "Quem fez o quê", diagnostico: "Solucionador de problemas", ferramentas: "Ferramentas" };
+const NA_BARRA = { ramo: "mais", copias: "mais", aparelhos: "mais", ferramentas: "mais", conferencia: "mais", saidas: "mais", banco: "mais", tabelas: "mais", auditoria: "mais", diagnostico: "mais", compras: "mais", inventario: "mais", fornecedores: "mais", devolucao: "mais", etiquetas: "mais", boletos: "mais", promocoes: "mais", lembretes: "mais", telefones: "mais", cheques: "mais", cartoes: "mais", listas: "mais", remoto: "mais", contas: "mais", caixa: "mais", relatorios: "mais", produtos: "mais", usuarios: "mais", config: "mais", aparencia: "mais", notificacoes: "mais" };
+// relógio digital do topo (hora, minutos e segundos)
+function tiqueRelogio() {
+  const agora = new Date(), el = $("relogio");
+  if (el) { el.textContent = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); el.dateTime = agora.toISOString(); }
+  setTimeout(tiqueRelogio, 1000 - agora.getMilliseconds());
+}
+tiqueRelogio();
+function irPara(aba) {
+  mostrar = MOSTRAR;
+  abaAtual = aba;
+  daTela = ++visita;
+  document.querySelectorAll("[data-aba]").forEach((b) => { if (b.dataset.aba === (NA_BARRA[aba] || aba)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  $("tituloTela").textContent = TELAS[aba];
+  $("voltarMais").hidden = NA_BARRA[aba] !== "mais";
+  $("subtitulo").textContent = aba === "inicio" ? new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }) : "";
+  window.scrollTo(0, 0);
+  ({ inicio: telaInicio, vendas: telaVendas, produtos: telaProdutos, clientes: telaClientes, contas: telaContas,
+     mais: telaMais, caixa: telaCaixa, relatorios: telaRelatorios, vender: telaVender, usuarios: telaUsuarios, config: telaConfig, remoto: telaRemoto, copias: telaCopias, aparelhos: telaAparelhos, ramo: telaRamo, listas: telaListas,
+     compras: telaCompras, inventario: telaInventario, fornecedores: telaFornecedores, devolucao: telaDevolucao, etiquetas: telaEtiquetas,
+     boletos: telaBoletos, promocoes: telaPromocoes, lembretes: telaLembretes, telefones: telaTelefones, cheques: telaCheques, cartoes: telaCartoes,
+     conferencia: telaConferencia, saidas: telaSaidas, banco: telaBanco, tabelas: telaTabelas, auditoria: telaAuditoria, diagnostico: telaDiagnostico, ferramentas: telaFerramentas,
+     aparencia: telaAparencia, notificacoes: telaNotificacoes })[aba]();
+  daTela = 0;
+  atualizarCarrinho();
+  aoTrocarTela();
+}
+document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.aba)));
+$("btnAtualizar").addEventListener("click", () => { for (const k in cache) delete cache[k]; irPara(abaAtual); });
+$("btnConta").addEventListener("click", folhaConta);
+$("btnVoltarMais").addEventListener("click", () => irPara("mais"));
+function folhaConta() { abrirFolha("Sua conta", `
+  <p class="sub" id="quem"></p>
+  <button class="botao sec" id="bSenha" style="margin-bottom:8px">Trocar minha senha</button>
+  <button class="botao sec" id="bSair">${demo ? "Sair do teste (apaga os dados de exemplo)" : "Sair deste aparelho"}</button>
+  <div style="height:8px"></div>
+  <button class="botao sec" id="bSairTodos" ${sozinho ? "hidden" : ""}>Sair de todos os aparelhos</button>
+  ${demo ? "" : '<button class="botao sec" id="bModo" style="margin-top:8px">Mudar a forma de entrar</button>'}
+  ${sozinho && !demo && pode("*") ? '<button class="botao sec" id="bTrazer" style="margin-top:8px">Trazer dados de um backup</button>' : ""}`, (f) => {
+    if (f.querySelector("#bModo")) f.querySelector("#bModo").onclick = mudarModo;
+    if (f.querySelector("#bTrazer")) f.querySelector("#bTrazer").onclick = () => perguntarDados(true);
+    api("/api/eu").then((e) => { f.querySelector("#quem").textContent = "Conectado como " + e.login; }).catch(() => {});
+    f.querySelector("#bSenha").onclick = trocarMinhaSenha;
+    f.querySelector("#bSair").onclick = () => sair(false);
+    f.querySelector("#bSairTodos").onclick = () => { if (confirm("Desconectar em todos os aparelhos, inclusive neste?")) sair(true); };
+  }); }
+
+// tela que se recarrega sozinha (depois de gravar): o que ela pedir agora também é dela
+function desta() { daTela = visita; queueMicrotask(() => { daTela = 0; }); }
+function carregando() { desta(); $("conteudo").innerHTML = '<p class="vazio">Carregando…</p>'; }
+function falhou(e) { $("conteudo").innerHTML = `<p class="erro" role="alert">${esc(e.message)}</p>`; }
+async function obter(chave, url) { if (!cache[chave]) cache[chave] = await api(url); return cache[chave]; }
+
+/* ---------- Início ---------- */
+async function telaInicio() {
+  carregando();
+  try {
+    const p = await api("/api/painel");
+    const baixo = p.estoque_baixo || [];
+    $("conteudo").innerHTML = `
+      <div class="destaque">
+        <div class="rotulo">Vendas de hoje</div>
+        <div class="valor num">${brl(p.vendas_hoje.total)}</div>
+        <div class="detalhe">${p.vendas_hoje.quantidade} ${p.vendas_hoje.quantidade === 1 ? "venda" : "vendas"}</div>
+      </div>
+      <div class="grade2">
+        ${mini("A receber hoje", p.receber_hoje, false, "receber")}
+        ${mini("Recebimentos atrasados", p.receber_atrasado, p.receber_atrasado.quantidade > 0, "atrasos")}
+        ${mini("A pagar hoje", p.pagar_hoje, false, "pagar")}
+        ${mini("Pagamentos atrasados", p.pagar_atrasado, p.pagar_atrasado.quantidade > 0, "pagar")}
+      </div>
+      <h2>Estoque baixo</h2>
+      <div class="lista">${baixo.length ? baixo.map((b) => `
+        <div class="item"><div class="meio"><div class="titulo">${esc(b.descricao)}</div>
+          <div class="sub">código ${esc(b.codigo)} · mínimo ${esc(b.estoque_minimo)}</div></div>
+          <div class="lado"><span class="tag alerta num">${esc(b.estoque)} em estoque</span></div></div>`).join("")
+        : '<p class="vazio">Nenhum produto abaixo do mínimo.</p>'}</div>`;
+    $("conteudo").querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => { modoContas = b.dataset.ir; irPara("contas"); }));
+    if (sozinho && !demo) avisoCopia();
+  } catch (e) { falhou(e); }
+}
+function mini(rotulo, d, atencao, ir) {
+  return `<button class="mini${atencao ? " atencao" : ""}" data-ir="${ir}"><div class="rotulo">${rotulo}</div>
+    <div class="valor num">${brl(d.valor)}</div><div class="rotulo">${d.quantidade} ${d.quantidade === 1 ? "conta" : "contas"}</div></button>`;
+}
+
+/* ---------- Vendas ---------- */
+let periodoVendas = "hoje";
+async function telaVendas() { desta();
+  $("conteudo").innerHTML = `
+    <div class="segmento" role="group" aria-label="Período">
+      ${[["hoje", "Hoje"], ["7", "7 dias"], ["30", "30 dias"], ["todas", "Todas"]].map(([k, r]) =>
+        `<button data-p="${k}" aria-pressed="${periodoVendas === k}">${r}</button>`).join("")}</div>
+    <div class="busca">${ICONE_BUSCA}<input id="buscaVendas" type="search" placeholder="${esc(["Nº da venda", "cliente", ...camposRamo("venda").slice(0, 1).map((c) => c.nome.toLowerCase())].join(", "))}"></div>
+    <div id="totalVendas" class="sub"></div><div id="listaVendas"><p class="vazio">Carregando…</p></div>`;
+  $("conteudo").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { periodoVendas = b.dataset.p; telaVendas(); }));
+  let espera;
+  $("buscaVendas").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(carregarVendas, 350); });
+  carregarVendas();
+}
+async function carregarVendas() {
+  const ate = hojeIso();
+  const d = new Date(); d.setDate(d.getDate() - (Number(periodoVendas) || 1) + 1);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const texto = (($("buscaVendas") || {}).value || "").trim(), tudo = texto || periodoVendas === "todas";  // procurar vale para todas as datas
+  try {
+    const vendas = await api("/api/vendas?texto=" + encodeURIComponent(texto) + (tudo ? "&limite=" + (mostrar + 1) : `&de=${d.toISOString().slice(0, 10)}&ate=${ate}&limite=0`));
+    if ((($("buscaVendas") || {}).value || "").trim() !== texto) return;  // a pessoa já digitou outra coisa
+    const validas = vendas.filter((v) => v.situacao === "concluída");
+    const total = validas.reduce((s, v) => s + (v.total || 0), 0);
+    $("totalVendas").innerHTML = `<h2 class="num">${tudo ? `${vendas.length > mostrar ? "Últimas " + mostrar : vendas.length} ${vendas.length === 1 ? "venda" : "vendas"}` : `${validas.length} concluídas · ${brl(total)}`}</h2>`;
+    $("listaVendas").innerHTML = vendas.length ? (emTabela() ? grade("vendas", vendas.slice(0, mostrar)) : '<div class="lista">' + vendas.slice(0, mostrar).map((v) => `
+      <button class="item" data-venda="${v.id}"><div class="meio"><div class="titulo">Nº ${v.id} · ${esc(v.cliente || "Consumidor final")}</div>
+        <div class="sub">${dataBr(v.data)}${v.hora ? " " + esc(v.hora.slice(0, 5)) : ""}${v.vendedor ? " · " + esc(v.vendedor) : ""}</div></div>
+        <div class="lado"><div class="num"><b>${brl(v.total)}</b></div>${situacao(v.situacao)}</div></button>`).join("") + "</div>")
+      + (tudo && vendas.length > mostrar ? '<button class="botao sec" data-vermais>Mostrar mais</button>' : verMais(vendas.length))
+      : `<p class="vazio">${texto ? "Nenhuma venda com esse número ou cliente." : "Nenhuma venda neste período."}</p>`;
+    $("listaVendas").querySelectorAll("[data-venda]").forEach((b) => b.addEventListener("click", () => verVenda(b.dataset.venda)));
+  } catch (e) { $("listaVendas").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+}
+function situacao(s) {
+  const cls = s === "concluída" ? "" : s === "estornada" || s === "cancelada" ? " erro" : " alerta";
+  return `<span class="tag${cls}">${esc(s || "")}</span>`;
+}
+async function verVenda(id, voltar) {
+  abrirFolha("Venda nº " + id, '<p class="vazio">Carregando…</p>', async (f) => {
+    if (voltar) {  // aberta de dentro da ficha do cliente: volta para ela
+      const b = document.createElement("button"); b.className = "botao sec"; b.textContent = "‹ Voltar ao cliente"; b.style.marginBottom = "10px";
+      b.onclick = voltar; f.querySelector(".topo-folha").after(b);
+    }
+    try {
+      const v = await api("/api/vendas?id=" + id);
+      f.querySelector(".corpo").innerHTML = `
+        <p class="sub">${dataBr(v.data)}${v.hora ? " às " + esc(v.hora) : ""} · ${esc((v.cliente && v.cliente.nome) || "Consumidor final")} ${situacao(v.situacao)}</p>
+        <div class="lista">${(v.itens || []).map((i) => `
+          <div class="item"><div class="meio"><div class="titulo">${esc(i.descricao)}</div>
+            <div class="sub num">${esc(i.quantidade)} ${esc(i.unidade || "")} × ${brl(i.preco)}${i.desconto ? " · desc. " + brl(i.desconto) : ""}</div></div>
+            <div class="lado num">${brl(i.total)}</div></div>`).join("")}</div>
+        <div class="item" style="padding:14px 2px"><div class="meio"><b>Total</b></div><div class="lado num"><b>${brl(v.total)}</b></div></div>
+        <div id="vRamo"></div>
+        <div class="pilha"><div class="duas"><button class="botao sec" id="vPdf">PDF / compartilhar</button><button class="botao sec" id="vImp">Imprimir</button></div>
+        <button class="botao sec" id="vSem">PDF sem os valores</button>
+        ${pode("financeiro:ver") && v.situacao === "concluída" ? '<div class="duas"><button class="botao sec" id="vCarne">Carnê</button><button class="botao sec" id="vProm">Promissória</button></div>' : ""}
+        ${pode("vendas:criar") ? '<button class="botao sec" id="vObs">Observação da venda</button>' : ""}
+        ${(v.devolucoes || []).filter((x) => !x.estornada).map((x) => `<div class="item"><div class="meio"><div class="titulo">Devolução de ${dataBr(x.data)}</div>
+          <div class="sub">${x.itens.map((i) => esc(i.quantidade) + " × " + esc(i.descricao)).join(", ")} · ${brl(x.valor)}</div></div>
+          ${pode("vendas:devolver") ? `<button class="botao sec" data-estdev="${x.id}" style="width:auto;padding:0 12px">Estornar</button>` : ""}</div>`).join("")}
+        ${v.situacao === "concluída" ? '<button class="botao sec" id="vEst" style="color:var(--erro)">Estornar venda</button>' : ""}</div>
+        <div class="erro" id="vErro" role="alert"></div>`;
+      f.querySelector("#vSem").onclick = () => baixar(`/api/vendas/pdf?sem_valores=1&id=${id}`, `venda-${id}-sem-valores.pdf`).catch((e) => { f.querySelector("#vErro").textContent = e.message; });
+      const erroV = f.querySelector("#vErro");
+      dadosDaVenda(f.querySelector("#vRamo"), id);
+      if (f.querySelector("#vCarne")) {
+        f.querySelector("#vCarne").onclick = tentar(erroV, () => baixar("/api/formularios/carne?venda=" + id, `carne-${id}.pdf`));
+        f.querySelector("#vProm").onclick = tentar(erroV, () => baixar("/api/formularios/promissoria?todas=1&venda=" + id, `promissoria-${id}.pdf`));
+      }
+      if (f.querySelector("#vObs")) f.querySelector("#vObs").onclick = tentar(erroV, async () => {
+        const t = prompt("Observação da venda:", v.observacoes || "");
+        if (t === null) return;
+        await post("/api/vendas/observacoes", { venda_id: Number(id), observacoes: t }); v.observacoes = t; avisar("Observação guardada.");
+      });
+      f.querySelector("#vImp").onclick = () => imprimir("/api/vendas/pdf?id=" + id, "Venda nº " + id);
+      f.querySelector("#vPdf").onclick = () => baixar("/api/vendas/pdf?id=" + id, `venda-${id}.pdf`).catch((e) => { f.querySelector("#vErro").textContent = e.message; });
+      f.querySelectorAll("[data-estdev]").forEach((b) => b.onclick = async () => {
+        if (!confirm("Estornar esta devolução? O produto sai do estoque de novo e as parcelas voltam ao que eram.")) return;
+        try { await post("/api/devolucoes/estornar", { devolucao_id: Number(b.dataset.estdev), caixa_id: await caixaAbertoId() }); fecharFolha(); avisar("Devolução estornada."); }
+        catch (e) { f.querySelector("#vErro").textContent = e.message; }
+      });
+      const est = f.querySelector("#vEst");
+      if (est) est.onclick = async () => {
+        if (!confirm(`Estornar a venda nº ${id}? O estoque volta e as contas dela são canceladas.`)) return;
+        try { await post("/api/vendas/estornar", { venda_id: Number(id) }); fecharFolha(); avisar("Venda estornada."); carregarVendas(); }
+        catch (e) { f.querySelector("#vErro").textContent = e.message; }
+      };
+    } catch (e) { f.querySelector(".corpo").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  });
+}
+
+/* ---------- Produtos (com o pedido) ---------- */
+async function telaProdutos() { desta();
+  $("conteudo").innerHTML = `<div class="linha-acoes"><div class="busca">${ICONE_BUSCA}<input id="buscaProd" type="search" placeholder="Descrição ou código"></div>
+    <button class="quadrado" id="lerProd" aria-label="Ler código de barras com a câmera">${ICONE_CAMERA}</button>
+    <button class="quadrado" id="novoProd" aria-label="Cadastrar produto">${ICONE_MAIS}</button></div>
+    <div id="listaProd"><p class="vazio">Carregando…</p></div>`;
+  $("novoProd").onclick = () => fichaProduto(null);
+  try {
+    const produtos = await obter("produtos", "/api/produtos?leve=1");
+    const desenhar = () => {
+      const t = semAcento($("buscaProd").value.trim());
+      const achados = t ? produtos.filter((p) => semAcento(p.descricao).includes(t) || semAcento(p.codigo).includes(t)
+                                               || String(p.codigo_barras || "").includes(t) || semAcento(p.extras_texto).includes(t)) : produtos;
+      $("listaProd").innerHTML = achados.length ? (emTabela() ? grade("produtos", achados) : '<div class="lista">' + achados.slice(0, mostrar).map((p) => `
+        <div class="item"><button class="meio" data-ver="${p.id}" style="background:none;border:0;text-align:left;padding:0">
+          <div class="titulo">${esc(p.descricao)}</div>
+          <div class="sub num">código ${esc(p.codigo)} · ${p.servico ? "serviço" : `estoque ${esc(p.estoque ?? 0)} ${esc(p.unidade || "")}`}${p.extras_texto ? " · " + esc(p.extras_texto) : ""}</div>
+          <div class="num"><b>${brl(p.preco_vigente ?? p.preco)}</b></div></button>
+          <button class="add" data-add="${p.id}" aria-label="Pôr no pedido">+</button></div>`).join("") + "</div>")
+        + verMais(achados.length)
+        : '<p class="vazio">Nenhum produto encontrado.</p>';
+      $("listaProd").querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+        const p = produtos.find((x) => String(x.id) === b.dataset.add);
+        const atual = carrinho.itens.get(p.id);
+        carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
+        atualizarCarrinho();
+      }));
+    };
+    $("buscaProd").addEventListener("input", desenhar);
+    $("listaProd").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-ver]");
+      if (b && !ev.target.closest("[data-add]")) fichaProduto(produtos.find((x) => String(x.id) === b.dataset.ver));
+    });
+    $("lerProd").onclick = () => lerCodigo((codigo) => {
+      const p = produtos.find((x) => String(x.codigo_barras || "") === codigo || String(x.codigo) === codigo);
+      if (p) { const atual = carrinho.itens.get(p.id); carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
+               atualizarCarrinho(); avisar("+1 " + p.descricao); }
+      else { $("buscaProd").value = codigo; desenhar(); return false; }
+      return true;
+    });
+    desenhar();
+  } catch (e) { falhou(e); }
+}
+// como no servidor e no original: no meio exato do centavo vai para o centavo par
+function arredondar(v) {
+  const c = Number((v * 100).toFixed(4)), i = Math.floor(c);
+  return (c - i === 0.5 ? i + (i % 2) : Math.round(c)) / 100;
+}
+// preço de uma unidade na venda: o da tabela escolhida (vendaAtual.tabela) ou o normal, com a promoção do dia
+const precoVenda = (p) => Number((vendaAtual.tabela && vendaAtual.tabela.precos[p.id]) ?? p.preco_vigente ?? p.preco ?? 0);
+function totalCarrinho() {
+  let n = 0, t = 0;
+  carrinho.itens.forEach(({ produto, qtd, desconto }) => { n += qtd; t += arredondar(qtd * precoVenda(produto)) - (desconto || 0); });
+  return { n, t: Math.round(t * 100) / 100 };
+}
+function atualizarCarrinho() {
+  const { n, t } = totalCarrinho();
+  $("carrinho").hidden = n === 0 || abaAtual === "vender";
+  $("carrinho").innerHTML = `<div class="meio">Venda · ${n} ${n === 1 ? "item" : "itens"}<br><b class="num">${brl(t)}</b></div><span>Ir para Vender ›</span>`;
+}
+$("carrinho").addEventListener("click", () => irPara("vender"));
+// Pagamento: o mesmo do terminal (Dinheiro, Crédito, Débito, Pix, Crediário; dividido; pendente), com as regras do original.
+const OPCOES_PAG = [["dinheiro", "Dinheiro"], ["credito", "Cartão de crédito"], ["debito", "Cartão de débito"], ["pix", "Pix"], ["crediario", "Crediário"]];
+const ROTULO_PAG = Object.fromEntries(OPCOES_PAG);
+function svgQr(matriz) {
+  const n = matriz.length, b = 4;
+  let d = "";
+  matriz.forEach((linha, y) => linha.forEach((v, x) => { if (v) d += `M${x + b} ${y + b}h1v1h-1z`; }));
+  return `<svg viewBox="0 0 ${n + 2 * b} ${n + 2 * b}" width="220" height="220" shape-rendering="crispEdges" role="img" aria-label="QR Code do Pix"
+    style="background:#fff;border-radius:10px;display:block;margin:8px auto"><path d="${d}" fill="#000"/></svg>`;
+}
+async function abrirPedido() {
+  abrirFolha("Pagamento", '<p class="vazio">Carregando…</p>', async (f) => {
+    let clientes = [], vendedores = [], cx = null, pref = {}, bandeiras = [], administradoras = [];
+    try { [clientes, vendedores] = await Promise.all([obter("clientes", "/api/clientes?leve=1"), obter("vendedores", "/api/vendedores?leve=1")]); }
+    catch (e) { /* sem permissão para listar: segue sem a escolha */ }
+    try { pref = await obter("preferencias", "/api/preferencias"); } catch (e) { /* padrões */ }
+    try { cx = await api("/api/caixa/aberto"); } catch (e) { /* sem caixa */ }
+    try { const r = await obter("bandeiras", "/api/bandeiras?ativas=1"); bandeiras = r.bandeiras; administradoras = r.administradoras || []; } catch (e) { /* sem bandeiras */ }
+    const modoDiv = pref.pagamento_dividido || "original";
+    const limiteObs = pref.textos_limite_original === "1" ? 80 : 500;
+    const totalVenda = () => totalCarrinho().t;
+    const st = { modo: "venda", forma: "dinheiro", partes: [], qr: false, outro: "", parcelas: pref.crediario_parcelas || "1" };
+    const campo = {};  // valores digitados que sobrevivem ao redesenhar
+    const lembrar = vendaAtual;
+    const restante = () => Math.round((totalVenda() - st.partes.reduce((s, p) => s + p.valor, 0)) * 100) / 100;
+    const taxaPadrao = (forma) => Number(String(pref["taxa_" + forma] || "0").replace(",", ".")) || 0;
+    const valorDesta = () => {
+      if (st.forma === "dinheiro") { const v = campo.rec ? numero(campo.rec) : 0; return campo.rec ? Math.min(v, restante()) : restante(); }
+      return campo.parte ? Math.round(numero(campo.parte) * 100) / 100 : restante();
+    };
+    const taxaPct = () => (["credito", "debito", "pix"].includes(st.forma) ? (campo.taxa != null && campo.taxa !== "" ? numero(campo.taxa) : taxaPadrao(st.forma)) : 0);
+    const acharCliente = (nome) => (nome ? clientes.find((c) => semAcento(c.nome) === semAcento(nome)) : null);
+    const CAMPOS_CARTAO = [["#pAdm", "adm"], ["#pVezes", "vezes"], ["#pComp", "comprovante"], ["#pAut", "autorizacao"]];
+    const guardarCampos = () => {
+      f.querySelectorAll("#pedVend,#pedCli,#pedObs").forEach((c) => { lembrar[c.id] = c.value; });
+      if (f.querySelector("[data-extra]")) lembrar.extras = lerCamposRamo(f);
+      for (const [id, k] of [["#pRec", "rec"], ["#pParte", "parte"], ["#pTaxa", "taxa"], ["#pParc", "parcelas"], ["#pBand", "bandeira"], ["#pOutro", "outro"], ...CAMPOS_CARTAO]) {
+        const c = f.querySelector(id); if (c) campo[k] = c.value;
+      }
+      if (campo.parcelas) st.parcelas = campo.parcelas;
+    };
+    const desenhar = () => {
+      guardarCampos();
+      const t = totalVenda(), falta = restante(), pct = taxaPct(), base = valorDesta(), taxa = arredondar(base * pct / 100);
+      const veda = escolhaVenda();
+      f.querySelector(".corpo").innerHTML = `
+        <label class="campo" for="pedVend">Vendedor</label>
+        <select class="campo-ent" id="pedVend"><option value="">Escolha</option>${vendedores.filter((v) => v.ativo !== 0)
+          .map((v) => `<option value="${v.id}">${esc(v.nome)}</option>`).join("")}</select>
+        <label class="campo" for="pedCli">Cliente</label>
+        <input class="campo-ent" id="pedCli" list="pedClientes" placeholder="Vazio = consumidor final">
+        <datalist id="pedClientes">${clientes.map((c) => `<option value="${esc(c.nome)}">`).join("")}</datalist>
+        <label class="campo" for="pedObs">Observação</label>
+        <input class="campo-ent" id="pedObs" maxlength="${limiteObs}">
+        ${htmlCamposRamo("venda", lembrar.extras)}
+        <div class="segmento" role="group" aria-label="Tipo" style="margin-top:14px">${[["venda", "Concluir venda"], ["orcamento", "Orçamento"]].map(([k, r]) =>
+          `<button data-modo="${k}" aria-pressed="${st.modo === k}">${r}</button>`).join("")}</div>
+        ${!veda ? '<p class="sub">O orçamento fica salvo na loja; o caixa conclui e recebe depois.</p>' : `
+          <div class="destaque" style="padding:12px 16px"><div class="rotulo">${st.partes.length ? "Falta pagar" : "Total"}</div>
+            <div class="valor num" style="font-size:28px">${brl(st.partes.length ? falta : t + taxa)}</div>
+            ${st.partes.length ? `<div class="detalhe">de ${brl(t)}</div>` : ""}</div>
+          ${st.partes.length ? `<div class="lista" style="margin-top:8px">${st.partes.map((p) => `<div class="item"><div class="meio">${esc(p.rotulo)}${p.nome_cliente ? " · " + esc(p.nome_cliente) : ""}${p.parcelas > 1 ? ` · ${p.parcelas}x` : ""}</div>
+            <div class="lado num">${brl(p.valor)}</div></div>`).join("")}</div>
+            <button class="botao sec" id="pDesfazer" style="margin-top:8px">Desfazer a última parte</button>` : ""}
+          <label class="campo">Forma de pagamento</label>
+          <div class="chips">${OPCOES_PAG.map(([k, r]) => `<button data-forma="${k}" aria-pressed="${st.forma === k}">${r}</button>`).join("")}</div>
+          ${st.forma === "dinheiro" ? `<label class="campo" for="pRec">Valor recebido (vazio = valor exato)</label>
+            <input class="campo-ent num grande" id="pRec" inputmode="decimal" placeholder="${brl(falta)}">`
+          : `<label class="campo" for="pParte">Valor nesta forma (vazio = o que falta, ${brl(falta)})</label>
+            <input class="campo-ent num" id="pParte" inputmode="decimal" ${modoDiv === "uma" ? "disabled" : ""}>`}
+          ${["credito", "debito"].includes(st.forma) && bandeiras.length ? `<label class="campo" for="pBand">Bandeira (opcional)</label>
+            <select class="campo-ent" id="pBand"><option value="">Não informar</option>${bandeiras.map((b) => `<option value="${b.id}">${esc(b.nome)}</option>`).join("")}</select>` : ""}
+          ${["credito", "debito"].includes(st.forma) || (st.forma === "pix" && taxaPadrao("pix") > 0) ? `<label class="campo" for="pTaxa">Taxa (%) somada ao total</label>
+            <input class="campo-ent num" id="pTaxa" inputmode="decimal" value="${esc(campo.taxa ?? String(taxaPadrao(st.forma)).replace(".", ","))}">` : ""}
+          ${["credito", "debito"].includes(st.forma) ? `${administradoras.length ? `<label class="campo" for="pAdm">Administradora (opcional)</label>
+            <select class="campo-ent" id="pAdm"><option value="">Não informar</option>${administradoras.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>` : ""}
+            ${st.forma === "credito" ? `<label class="campo" for="pVezes">Parcelas no cartão</label>
+            <input class="campo-ent num" id="pVezes" inputmode="numeric" value="1">` : ""}
+            <label class="campo" for="pComp">Nº comprovante (opcional)</label>
+            <input class="campo-ent" id="pComp" maxlength="20" autocomplete="off">
+            <label class="campo" for="pAut">Nº autorização (opcional)</label>
+            <input class="campo-ent" id="pAut" maxlength="128" autocomplete="off" autocapitalize="characters">` : ""}
+          ${st.forma === "crediario" ? `<label class="campo" for="pParc">${Number(pref.crediario_dia_fixo) ? `Parcelas (todo dia ${esc(pref.crediario_dia_fixo)})` : pref.crediario_prazo_inicial && !(pref.crediario_mesmo_dia === "1" && pref.crediario_prazo_inicial === "30" && pref.crediario_intervalo === "30")
+              ? `Parcelas (1ª em ${esc(pref.crediario_prazo_inicial)} dias, depois a cada ${esc(pref.crediario_intervalo)})` : "Parcelas (mensais)"}</label>
+            <input class="campo-ent num" id="pParc" inputmode="numeric" value="${esc(st.parcelas)}" ${pref.crediario_alterar === "0" ? "disabled" : ""}>
+            ${modoDiv === "livre" ? `<div id="pOutroCaixa" hidden><label class="campo" for="pOutro">Esta parte em nome de outro cliente (vazio = o cliente da venda)</label>
+              <input class="campo-ent" id="pOutro" list="pedClientes" placeholder="Opcional"></div>` : ""}` : ""}
+          ${st.forma === "pix" ? `<label class="marca-check"><input type="checkbox" id="pQr" ${st.qr ? "checked" : ""}> Mostrar QR Code do Pix para o cliente pagar</label>
+            <div id="pQrArea"></div>` : ""}
+          <p class="sub num" id="pInfo"></p>`}
+        <div class="erro" id="erroPed" role="alert"></div>
+        <button class="botao" id="enviarPed">${veda ? "Concluir venda" : "Salvar orçamento"}</button>`;
+      f.querySelectorAll("#pedVend,#pedCli,#pedObs").forEach((c) => { if (lembrar[c.id] != null) c.value = lembrar[c.id]; });
+      for (const [id, k] of [["#pRec", "rec"], ["#pParte", "parte"], ["#pParc", "parcelas"], ["#pBand", "bandeira"], ["#pOutro", "outro"], ...CAMPOS_CARTAO]) {
+        const c = f.querySelector(id); if (c && campo[k] != null) c.value = campo[k];
+      }
+      f.querySelectorAll("[data-modo]").forEach((b) => b.onclick = () => { st.modo = b.dataset.modo; desenhar(); });
+      f.querySelectorAll("[data-forma]").forEach((b) => b.onclick = () => {
+        guardarCampos(); st.forma = b.dataset.forma; campo.rec = campo.parte = campo.taxa = campo.bandeira = campo.outro = ""; delete campo.taxa; for (const [, k] of CAMPOS_CARTAO) delete campo[k]; desenhar();
+      });
+      const cli = f.querySelector("#pedCli"), vend = f.querySelector("#pedVend");
+      if (vend && eu && eu.vendedor_id && !vend.value) { vend.value = lembrar.pedVend = String(eu.vendedor_id); }
+      if (vend) vend.disabled = vendedorTravado();
+      if (cli && vend) cli.addEventListener("change", () => {  // o vendedor que atende o cliente já vem escolhido
+        const c = acharCliente(cli.value.trim()), v = c && c.vendedor_vinculado;
+        if (v && [...vend.options].some((o) => o.value === String(v))) { vend.value = lembrar.pedVend = String(v); }
+      });
+      const desf = f.querySelector("#pDesfazer");
+      if (desf) desf.onclick = () => { st.partes.pop(); desenhar(); };
+      f.querySelectorAll("#pRec,#pParte,#pTaxa").forEach((c) => c.oninput = () => { guardarCampos(); info(); });
+      const qr = f.querySelector("#pQr");
+      if (qr) { qr.onchange = () => { st.qr = qr.checked; mostrarQr(); }; mostrarQr(); }
+      info();
+      f.querySelector("#enviarPed").onclick = concluir;
+    };
+    const escolhaVenda = () => st.modo === "venda";
+    // outro cliente: só no pagamento dividido (já há outra parte, ou esta paga menos que o total) e com o modo Livre ligado
+    const dividindo = () => modoDiv === "livre" && (st.partes.length > 0 || valorDesta() < restante() - 0.005);
+    const info = () => {
+      const caixaOutro = f.querySelector("#pOutroCaixa");
+      if (caixaOutro) caixaOutro.hidden = !dividindo();
+      const el = f.querySelector("#pInfo"); if (!el) return;
+      const base = valorDesta(), pct = taxaPct(), taxa = arredondar(base * pct / 100), linhas = [];
+      if (pct) linhas.push(`Taxa ${String(pct).replace(".", ",")}%: ${brl(taxa)} · cobrar ${brl(base + taxa)}`);
+      if (st.forma === "dinheiro" && campo.rec && numero(campo.rec) > restante()) linhas.push(`Troco: ${brl(numero(campo.rec) - restante())}`);
+      if (base < restante() - 0.005) linhas.push(`Depois desta parte falta ${brl(restante() - base)}`);
+      el.innerHTML = linhas.map(esc).join("<br>");
+    };
+    let qrPedido = 0;
+    const mostrarQr = async () => {
+      const area = f.querySelector("#pQrArea"); if (!area) return;
+      if (!st.qr) { area.innerHTML = ""; return; }
+      const base = valorDesta(), valor = Math.round((base + base * taxaPct() / 100) * 100) / 100, eu2 = ++qrPedido;
+      area.innerHTML = '<p class="sub">Gerando o QR…</p>';
+      try {
+        const r = await api("/api/pix?valor=" + valor);
+        if (eu2 !== qrPedido) return;
+        area.innerHTML = (r.matriz ? svgQr(r.matriz) : "") + `<p class="sub" style="text-align:center">${brl(valor)}${demo ? " · QR de exemplo, não é um Pix de verdade" : ""}</p>
+          <button class="botao sec" id="pCopiar">Copiar Pix copia e cola</button>`;
+        f.querySelector("#pCopiar").onclick = () => navigator.clipboard.writeText(r.codigo).then(() => avisar("Pix copia e cola copiado."), () => prompt("Copie o código:", r.codigo));
+      } catch (e) { area.innerHTML = `<p class="erro">${esc(e.message)}. Sem QR: receba na maquininha ou no app do banco e confirme.</p>`; }
+    };
+    const concluir = async (ev) => {
+      guardarCampos();
+      const erro = (m) => { const e = f.querySelector("#erroPed"); e.textContent = m; e.scrollIntoView({ block: "center" }); };
+      const nome = (lembrar.pedCli || "").trim(), cliente = acharCliente(nome);
+      if (nome && !cliente) return erro("Escolha um cliente da lista (ou deixe vazio).");
+      const corpoBase = () => ({ cliente_id: cliente ? cliente.id : null, vendedor_id: Number(lembrar.pedVend) || null,
+        observacoes: (lembrar.pedObs || "").trim(), extras: lembrar.extras, tabela_id: vendaAtual.tabela ? vendaAtual.tabela.id : null, chave: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+        itens: [...carrinho.itens.values()].map(({ produto, qtd, desconto }) => ({ produto_id: produto.id, quantidade: qtd, desconto: desconto || 0 })) });
+      if (!escolhaVenda()) return enviar(ev, { ...corpoBase(), orcamento: true }, "Orçamento salvo");
+      const nomeOutro = st.forma === "crediario" && dividindo() ? campo.outro : "";
+      const outro = nomeOutro ? acharCliente(nomeOutro) : null;
+      if (nomeOutro && !outro) return erro("Escolha o outro cliente da lista.");
+      const dono = outro || cliente;
+      if (st.forma === "crediario" && !dono) return erro("Crediário precisa de cliente: escolha o cliente da venda.");
+      const valor = valorDesta(), pct = taxaPct(), falta = restante();
+      if (!(valor > 0)) return erro("O valor precisa ser maior que zero.");
+      if (valor > falta + 0.005) return erro(`Valor maior que o que falta (${brl(falta)}).`);
+      const noCartao = ["credito", "debito"].includes(st.forma), bandeira_id = noCartao ? Number(campo.bandeira) || null : null;
+      const vezes = st.forma === "credito" ? parseInt(campo.vezes || "1", 10) : 1;
+      if (!(vezes >= 1 && vezes <= 24)) return erro("Parcelas no cartão: de 1 a 24.");
+      const cartao = noCartao ? { administradora_id: Number(campo.adm) || null, comprovante: (campo.comprovante || "").trim(), autorizacao: (campo.autorizacao || "").trim() } : null;
+      const parcelas = st.forma === "crediario" ? Math.max(1, parseInt(campo.parcelas || st.parcelas, 10) || 1) : vezes;
+      const recebido = st.forma === "dinheiro" && campo.rec ? numero(campo.rec) : null;
+      const parte = { forma: st.forma, valor: Math.round(valor * 100) / 100, parcelas, taxa_pct: pct, bandeira_id, cartao, rotulo: ROTULO_PAG[st.forma],
+        recebido: recebido != null && recebido >= valor ? recebido : valor, cliente_id: st.forma === "crediario" ? dono.id : null,
+        nome_cliente: outro ? outro.nome : "" };
+      if (valor < falta - 0.005) {
+        if (!confirm(`Valor menor que o total: falta ${brl(falta - valor)}.\n\nInformar outra forma de pagamento?\n(Cancelar: a venda fica pendente)`)) {
+          // como no original: o que falta fica como resto e a venda fica pendente (não concluída, não entra no caixa)
+          const pagas = [...st.partes, parte];
+          const nota = "Pendente: informado " + pagas.map((p) => `${p.rotulo} ${brl(p.valor)}`).join(" + ") + `; resto ${brl(falta - valor)}`;
+          const b = corpoBase();
+          return enviar(ev, { ...b, orcamento: true, pendente: true, observacoes: [b.observacoes, nota].filter(Boolean).join(" · ") }, "Venda pendente");
+        }
+        if (modoDiv === "uma") return erro(`Pagamento dividido desligado nas configurações: esta forma precisa pagar ${brl(falta)}.`);
+        if (modoDiv === "original" && st.forma === "crediario" && st.partes.some((p) => p.forma === "crediario"))
+          return erro("Igual ao original: só uma parte a prazo por venda.");
+        st.partes.push(parte); st.forma = st.forma === "dinheiro" ? "pix" : "dinheiro";
+        for (const k of ["rec", "parte", "taxa", "bandeira", "outro", ...CAMPOS_CARTAO.map((c) => c[1])]) delete campo[k];
+        st.qr = false; desenhar(); avisar(`${parte.rotulo}: ${brl(valor)} lançado. Falta ${brl(restante())}.`);
+        return;
+      }
+      if (modoDiv === "original" && st.forma === "crediario" && st.partes.some((p) => p.forma === "crediario"))
+        return erro("Igual ao original: só uma parte a prazo por venda.");
+      const caixa_id = cx && cx.caixa ? cx.caixa.id : null;
+      let pagamento;
+      if (!st.partes.length && !outro) pagamento = { forma: st.forma, recebido, parcelas, taxa_pct: pct, bandeira_id, cartao };
+      else {
+        if (st.forma === "dinheiro" && recebido != null) parte.recebido = recebido;  // o troco sai desta última parte
+        pagamento = { forma: "varias", parcelas: 1, pagamentos: [...st.partes, parte].map((p) =>
+          ({ forma: p.forma, valor: p.valor, parcelas: p.parcelas, taxa_pct: p.taxa_pct, bandeira_id: p.bandeira_id, cartao: p.cartao, recebido: p.recebido, cliente_id: p.cliente_id })) };
+      }
+      return enviar(ev, { ...corpoBase(), ...pagamento, caixa_id }, "Venda concluída");
+    };
+    const enviar = async (ev, corpo, titulo) => {
+      ev.target.disabled = true;
+      try {
+        const r = await post("/api/vendas", corpo);
+        const vendidos = [...carrinho.itens.keys()];
+        carrinho.itens.clear(); atualizarCarrinho(); delete vendaAtual.pedCli; delete vendaAtual.pedObs; delete vendaAtual.extras; delete vendaAtual.tabela;
+        if (abaAtual === "vender") { desenharItens(); mostrarNumeroVenda(); }
+        for (const k of ["produtos", "clientes"]) delete cache[k];
+        f.querySelector(".corpo").innerHTML = `<p class="vazio"><b>${titulo} · nº ${r.id}.</b><br>Total ${brl(r.total)}
+          ${r.troco ? `<br><span class="grande">Troco ${brl(r.troco)}</span>` : ""}
+          ${corpo.pendente ? "<br>Para concluir depois, abra a venda no computador (Em aberto, F4). O valor informado não entrou no caixa." : ""}</p>
+          <div class="pilha"><div class="duas"><button class="botao sec" id="pdfPed">PDF / compartilhar</button><button class="botao sec" id="impPed">Imprimir</button></div>
+          <button class="botao" id="okPed">Pronto</button></div>`;
+        f.querySelector("#impPed").onclick = () => imprimir("/api/vendas/pdf?id=" + r.id, `${titulo} nº ${r.id}`);
+        f.querySelector("#okPed").onclick = fecharFolha;
+        if (!corpo.orcamento) perguntarRepor(vendidos);
+        f.querySelector("#pdfPed").onclick = () => baixar("/api/vendas/pdf?id=" + r.id, `venda-${r.id}.pdf`).catch((e) => avisar(e.message));
+      } catch (e) { const el = f.querySelector("#erroPed"); el.textContent = e.message; el.scrollIntoView({ block: "center" }); ev.target.disabled = false; }
+    };
+    desenhar();
+  });
+}
+
+/* ---------- Clientes ---------- */
+async function telaClientes() { desta();
+  $("conteudo").innerHTML = `<div class="linha-acoes"><div class="busca">${ICONE_BUSCA}<input id="buscaCli" type="search" placeholder="Nome, apelido, CPF ou telefone"></div>
+    <button class="quadrado" id="novoCli" aria-label="Cadastrar cliente">${ICONE_MAIS}</button></div>
+    <div id="listaCli"><p class="vazio">Carregando…</p></div>`;
+  $("novoCli").onclick = () => fichaCliente(null);
+  try {
+    const pessoas = await obter("clientes", "/api/clientes?leve=1");
+    const desenhar = () => {
+      const t = semAcento($("buscaCli").value.trim());
+      const achados = t ? pessoas.filter((c) => [c.nome, c.nome_usual, c.documento, c.telefone, c.celular, c.id, c.extras_texto].some((x) => semAcento(x).includes(t))) : pessoas;
+      $("listaCli").innerHTML = achados.length ? (emTabela() ? grade("clientes", achados) : '<div class="lista">' + achados.slice(0, mostrar).map((c) => {
+        const fone = String(c.celular || c.telefone || "").replace(/\D/g, "");
+        return `<div class="item"><button class="meio" data-cli="${c.id}" style="background:none;border:0;text-align:left;padding:0"><div class="titulo">${esc(c.nome)}</div>
+          <div class="sub">${esc([c.nome_usual, c.documento, c.celular || c.telefone].filter(Boolean).join(" · ") || "código " + c.id)}</div></button>
+          ${fone ? `<a class="add" style="display:grid;place-items:center;text-decoration:none;font-size:15px" href="tel:${fone}" aria-label="Ligar">☎</a>
+                    <a class="add" style="display:grid;place-items:center;text-decoration:none;font-size:15px" href="https://wa.me/55${fone}" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>` : ""}
+          </div>`; }).join("") + "</div>")
+        + verMais(achados.length)
+        : '<p class="vazio">Nenhum cliente encontrado.</p>';
+    };
+    $("buscaCli").addEventListener("input", desenhar);
+    $("listaCli").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-cli]");
+      if (b && !ev.target.closest("a")) fichaCliente(pessoas.find((x) => String(x.id) === b.dataset.cli));
+    });
+    desenhar();
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- Contas ---------- */
+let modoContas = "receber";
+let tipoFeitas = "receber", periodoFeitas = "30";
+async function telaContas() { desta();
+  $("conteudo").innerHTML = `
+    <div class="segmento" role="group" aria-label="Contas">
+      ${[["receber", "A receber"], ["atrasos", "Atrasadas"], ["pagar", "A pagar"], ["feitas", "Já pagas"]].map(([k, r]) =>
+        `<button data-m="${k}" aria-pressed="${modoContas === k}">${r}</button>`).join("")}</div>
+    <div class="busca">${ICONE_BUSCA}<input id="buscaContas" type="search" placeholder="Nome"></div>
+    ${modoContas === "feitas" ? `<div class="duas"><div>${seletor("cTipo", "Mostrar", [["receber", "Recebidas"], ["pagar", "Pagas"]], tipoFeitas)}</div><div>${seletor("cPer", "Período", [["30", "Últimos 30 dias"], ["90", "Últimos 90 dias"], ["365", "Último ano"], ["", "Todas"]], periodoFeitas)}</div></div>`
+      : pode("financeiro:baixar") ? `<button class="botao sec" id="cNova" style="margin-bottom:8px">Nova conta a ${modoContas === "pagar" ? "pagar" : "receber"}</button>` : ""}
+    <div id="listaContas"><p class="vazio">Carregando…</p></div>`;
+  $("conteudo").querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => { modoContas = b.dataset.m; telaContas(); }));
+  if ($("cNova")) $("cNova").onclick = () => novaConta(modoContas === "pagar" ? "pagar" : "receber", telaContas);
+  if (modoContas === "feitas") {
+    $("cTipo").onchange = () => { tipoFeitas = $("cTipo").value; telaContas(); }; $("cPer").onchange = () => { periodoFeitas = $("cPer").value; telaContas(); };
+    try {
+      const contas = await api(`/api/contas/lista?tipo=${tipoFeitas}&situacao=recebidas${periodoFeitas ? "&rec_de=" + diaIso(-Number(periodoFeitas)) : ""}`);
+      const desenhar = () => { const t = semAcento($("buscaContas").value.trim()), l = contas.filter((c) => c.quitado && (!t || semAcento(c.nome).includes(t)));
+        $("listaContas").innerHTML = `<h2 class="num">${l.length} conta(s)</h2>` + (emTabela() && l.length ? grade("feitas", l) : lista(l.slice(0, mostrar).map((c) => item(esc(c.nome || "—"), `${c.forma_recebimento === "cancelada" ? "cancelada" : tipoFeitas === "pagar" ? "paga" : "recebida"} em ${dataBr(c.data_recebimento)} · parcela ${esc(c.parcela)}`,
+          `<b>${brl(c.total_recebido || c.pago || c.valor)}</b>`, `data-feita="${c.id}"`)), "Nenhuma conta neste período.")) + verMais(l.length);
+        $("listaContas").querySelectorAll("[data-feita]").forEach((b) => b.onclick = () => contaFeita(contas.find((c) => String(c.id) === b.dataset.feita), tipoFeitas, telaContas)); };
+      $("buscaContas").addEventListener("input", desenhar); desenhar();
+    } catch (e) { falhou(e); }
+    return;
+  }
+  try {
+    const tipo = modoContas === "pagar" ? "pagar" : "receber";
+    let contas = await api(`/api/contas/lista?tipo=${tipo}&situacao=abertas`);
+    if (modoContas === "atrasos") contas = contas.filter((c) => (c.dias_atraso || 0) > 0);
+    const desenhar = () => {
+      const t = semAcento($("buscaContas").value.trim());
+      const achados = t ? contas.filter((c) => semAcento(c.nome).includes(t) || semAcento(c.nome_usual).includes(t)) : contas;
+      const soma = achados.reduce((s, c) => s + (c.valor - (c.pago || 0)), 0);
+      $("listaContas").innerHTML = `<h2 class="num">${achados.length} em aberto · ${brl(soma)}</h2>` + (achados.length ? (emTabela() ? grade("contas", achados) : '<div class="lista">' +
+        achados.slice(0, mostrar).map((c) => `
+        <button class="item" data-conta="${c.id}"><div class="meio"><div class="titulo">${esc(c.nome || "—")}</div>
+          <div class="sub">vence ${dataBr(c.vencimento)} · parcela ${esc(c.parcela)}</div></div>
+          <div class="lado"><div class="num"><b>${brl(c.valor - (c.pago || 0))}</b></div>
+          ${(c.dias_atraso || 0) > 0 ? `<span class="tag erro">${c.dias_atraso} dias</span>` : ""}</div></button>`).join("") + "</div>")
+        + verMais(achados.length)
+        : '<p class="vazio">Nenhuma conta em aberto.</p>');
+    };
+    $("buscaContas").addEventListener("input", desenhar);
+    $("listaContas").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-conta]");
+      if (b) receberConta(contas.find((x) => String(x.id) === b.dataset.conta), tipo, telaContas);
+    });
+    desenhar();
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- ajudas ---------- */
+const FORMAS = [["dinheiro", "Dinheiro"], ["pix", "PIX"], ["debito", "Débito"], ["credito", "Crédito"], ["crediario", "Crediário"]];
+const FORMAS_RECEBER = FORMAS.filter(([k]) => k !== "crediario");
+const numero = (t) => Number(String(t ?? "").replace(/\./g, "").replace(",", ".")) || 0;
+const ICONE_MAIS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>';
+const ICONE_CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>';
+
+function avisar(texto) {
+  const a = document.createElement("div");
+  a.setAttribute("role", "status");
+  a.textContent = texto;
+  a.style.cssText = "position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 10px);z-index:20;max-width:560px;margin:0 auto;" +
+    "background:var(--tinta);color:var(--fundo);padding:12px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+  document.body.appendChild(a);
+  setTimeout(() => a.remove(), 2600);
+}
+
+// PDF do servidor: no celular abre a folha de compartilhar (WhatsApp, imprimir…); senão abre numa aba.
+/* ---------- imprimir numa impressora da loja (servidor ou terminal ligado) ---------- */
+function imprimir(caminho, titulo) {
+  if (semServidor()) return imprimirAqui(caminho);
+  abrirFolha("Imprimir", '<p class="vazio">Procurando impressoras…</p>', async (f) => {
+    const corpo = f.querySelector(".corpo");
+    let lista;
+    try { lista = (await api("/api/impressoras")).computadores; }
+    catch (e) { corpo.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+    const ultima = JSON.parse(localStorage.getItem("ultimaImpressora") || "null");
+    const opcoes = lista.flatMap((c) => (c.impressoras.length ? c.impressoras : []).map((i) => ({ ...i, computador: c.computador, servidor: c.servidor })));
+    const semNada = lista.filter((c) => !c.impressoras.length);
+    corpo.innerHTML = `<p class="sub">${esc(titulo)}</p>
+      ${opcoes.length ? `<div class="lista">${opcoes.map((o, n) => `<button class="item" data-imp="${n}"
+          aria-pressed="${!!(ultima && ultima.computador === o.computador && ultima.nome === o.nome)}">
+        <div class="meio"><div class="titulo">${esc(o.nome)}${o.padrao ? ' <span class="tag">padrão</span>' : ""}</div>
+        <div class="sub">${o.servidor ? "Servidor" : "Computador"} ${esc(o.computador)}</div></div><span aria-hidden="true">›</span></button>`).join("")}</div>`
+        : '<p class="vazio">Nenhuma impressora encontrada no servidor nem nos computadores ligados.</p>'}
+      ${semNada.length ? `<p class="sub">Sem impressora instalada: ${semNada.map((c) => (c.servidor ? "servidor " : "") + esc(c.computador)).join(", ")}.</p>` : ""}
+      <p class="sub">Aparecem o servidor e os computadores com o OpenSAC aberto. Num computador desligado, ligue e abra o OpenSAC.</p>
+      <div class="erro" id="impErro" role="alert"></div>`;
+    corpo.querySelectorAll("[data-imp]").forEach((b) => b.onclick = async () => {
+      const o = opcoes[Number(b.dataset.imp)], erro = corpo.querySelector("#impErro");
+      corpo.querySelectorAll("[data-imp]").forEach((x) => { x.disabled = true; });
+      erro.textContent = "";
+      try {
+        const r = await post("/api/imprimir", { pdf: caminho, titulo, computador: o.computador, impressora: o.nome });
+        localStorage.setItem("ultimaImpressora", JSON.stringify({ computador: o.computador, nome: o.nome }));
+        if (r.impresso) { fecharFolha(); avisar(`Enviado para ${o.nome}.`); return; }
+        corpo.innerHTML = `<p class="vazio">Enviado para <b>${esc(o.computador)}</b>…</p>`;
+        for (let n = 0; n < 12; n++) {  // o terminal busca a cada 5 segundos
+          await new Promise((ok) => setTimeout(ok, 2500));
+          const s = await api("/api/impressoras/situacao?id=" + r.pedido);
+          if (s.situacao === "impresso") { fecharFolha(); avisar(`Impresso em ${o.nome} (${o.computador}).`); return; }
+          if (s.situacao === "erro") { corpo.innerHTML = `<p class="erro">${esc(s.erro || "Não imprimiu.")}</p>`; return; }
+        }
+        corpo.innerHTML = `<p class="vazio">O pedido está na fila de <b>${esc(o.computador)}</b>. Ele imprime assim que o OpenSAC daquele computador responder.</p>`;
+      } catch (e) { erro.textContent = e.message; corpo.querySelectorAll("[data-imp]").forEach((x) => { x.disabled = false; }); }
+    });
+  });
+}
+// Manual: o servidor gera o mesmo manual da Central de ajuda do computador (sempre a versão instalada lá)
+async function abrirManual() {
+  if (demo) { avisar("No modo de teste não há servidor: o manual abre quando o app está ligado ao servidor da loja."); return; }
+  const aba = window.open("", "_blank");  // abre já, no toque (o iPhone bloqueia janela aberta depois de esperar)
+  try {
+    const r = await pedirLoja("/api/manual");
+    if (!r.ok) throw new Error("Erro " + r.status);
+    const url = URL.createObjectURL(new Blob([await r.text()], { type: "text/html" }));
+    if (aba) aba.location = url; else location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch (e) { if (aba) aba.close(); avisar("Não deu para abrir o manual: " + e.message); }
+}
+async function baixar(caminho, nome) {
+  if (demo) throw new Error("No modo de teste não há PDF: ele sai do servidor da loja.");
+  const r = await pedirLoja(caminho, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || "Erro " + r.status);
+  await entregarArquivo(await r.blob(), nome);
+}
+async function entregarArquivo(blob, nome) {  // compartilhar (celular) ou abrir numa aba
+  const arquivo = new File([blob], nome, { type: blob.type || "application/pdf" });
+  if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+    try { await navigator.share({ files: [arquivo], title: nome }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const aba = window.open(url, "_blank");
+  if (!aba) { const a = document.createElement("a"); a.href = url; a.download = nome; a.click(); }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// Campos de formulário: [chave, rótulo, tipo ("texto", "numero", "fone", "data"), valor]
+// tamanho dos campos no banco do original (o servidor confere também): assim exporta para o original sem cortar nada
+const LIMITES_ORIGINAL = {
+  pessoa: { nome: 50, nome_usual: 50, logradouro: 40, numero: 6, complemento: 20, bairro: 40, cep: 10, telefone: 20, celular: 20, email: 50 },
+  produto: { codigo: 10, codigo_barras: 14, descricao: 50, unidade: 6, referencia: 15, localizacao: 8 } };
+let limitarTextos = true;
+// ao sair do campo: dinheiro com 2 casas (0,7 → 0,70) e peso com 3 (0,700)
+const CASAS_CAMPO = (k) => /peso/.test(k) ? 3 : /preco|custo|valor|limite|renda|troco|pago/.test(k) ? 2 : null;
+document.addEventListener("focusout", (e) => {
+  const el = e.target, casas = el && el.dataset ? Number(el.dataset.casas) : 0;
+  if (!casas || !el.value.trim()) return;
+  const n = numero(el.value);
+  if (Number.isFinite(n)) el.value = n.toFixed(casas).replace(".", ",");
+});
+function opcoesUnidade(atual) {
+  const lista = String((window.PREFS && PREFS.lista_unidades) || "UN,PC,CX,FD,PCT,DZ,KG,G,L,ML,M").split(",").map((u) => u.trim().toUpperCase()).filter(Boolean);
+  if (atual && !lista.includes(String(atual).toUpperCase())) lista.push(String(atual).toUpperCase());
+  return lista;
+}
+function campos(lista, cadastro) {
+  const lim = (cadastro && limitarTextos && LIMITES_ORIGINAL[cadastro]) || {};
+  return lista.map(([k, rotulo, tipo, valor]) => k === "unidade" && cadastro === "produto"
+    && !(window.PREFS && String(PREFS.produto_unidade_da_lista) === "0") ? `<label class="campo" for="f_${k}">${rotulo}</label>
+    <select class="campo-ent" id="f_${k}">${opcoesUnidade(valor).map((u) => `<option${u === String(valor || "UN").toUpperCase() ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>`
+    : `<label class="campo" for="f_${k}">${rotulo}</label>
+    <input class="campo-ent${tipo === "numero" ? " num" : ""}" id="f_${k}" value="${esc(valor ?? "")}"${lim[k] ? ` maxlength="${lim[k]}"` : ""}${tipo === "numero" && CASAS_CAMPO(k) ? ` data-casas="${CASAS_CAMPO(k)}"` : ""}
+      ${tipo === "numero" ? 'inputmode="decimal"' : tipo === "fone" ? 'inputmode="tel"' : tipo === "data" ? 'type="date"' : ""}>`).join("");
+}
+function lerCampos(f, lista) {
+  const r = {};
+  for (const [k, , tipo] of lista) { const v = f.querySelector("#f_" + k).value.trim(); r[k] = tipo === "numero" ? numero(v) : v; }
+  return r;
+}
+
+/* ---------- leitor de código de barras (câmera) ---------- */
+// Android tem leitor no navegador; iPhone (Safari) não: aí carrega o leitor que vai junto com o app (só na 1ª vez)
+const FORMATOS_CODIGO = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code"];
+let leitorCarregando = null;
+function carregarLeitor() {
+  if ("BarcodeDetector" in window) return Promise.resolve(window.BarcodeDetector);
+  if (!leitorCarregando) leitorCarregando = new Promise((ok, falhou) => {
+    const s = document.createElement("script");
+    s.src = "leitor/leitor.js";
+    s.onload = () => {
+      const api = window.BarcodeDetectionAPI;
+      api.prepareZXingModule({ overrides: { locateFile: (arq, prefixo) => (arq.endsWith(".wasm") ? new URL("leitor/" + arq, location.href).href : prefixo + arq) } });
+      ok(api.BarcodeDetector);
+    };
+    s.onerror = () => { leitorCarregando = null; falhou(new Error("não carregou o leitor")); };
+    document.head.appendChild(s);
+  });
+  return leitorCarregando;
+}
+// Leitor pela câmera: resolução alta, foco contínuo, zoom (da câmera ou digital), toque para focar, lanterna e troca de
+// câmera (celular com várias lentes às vezes abre a grande-angular, que não foca de perto). `achou(codigo)` devolve
+// true se usou o código; senão a folha mostra "não cadastrado" com o botão para cadastrar o produto com esse código.
+async function lerCodigo(achou, aoTerminar) {
+  let Leitor = null;
+  try { if (navigator.mediaDevices) Leitor = await carregarLeitor(); } catch (e) { /* sem leitor: digita */ }
+  if (!Leitor) {
+    const c = prompt("Este celular não lê código pela câmera no navegador. Digite o código de barras:");
+    if (c && c.trim() && achou(c.trim()) === false && !aoTerminar) naoCadastrado(c.trim());
+    if (aoTerminar) aoTerminar();
+    return;
+  }
+  let fluxo = null, parar = false, trilha = null, zoomDigital = 1, cameras = [], qual = Number(localStorage.getItem("opensac_camera") || 0);
+  abrirFolha("Aponte para o código", `<div class="camera-caixa"><video class="camera" playsinline muted></video><div class="mira"></div></div>
+    <p class="sub" id="camStatus">Abrindo a câmera…</p>
+    <div class="cam-zoom" id="camZoomCx" hidden><span>Zoom</span><input type="range" id="camZoom" min="1" max="4" step="0.1" value="1" aria-label="Zoom"><b id="camZoomV">1×</b></div>
+    <div class="cam-botoes"><button class="botao sec" id="camFoco">◎ Focar</button><button class="botao sec" id="camLuz" hidden>🔦 Lanterna</button>
+      <button class="botao sec" id="camTroca" hidden>⟲ Trocar câmera</button><button class="botao sec" id="camDigitar">⌨ Digitar</button></div>
+    <div id="camNovo"></div><button class="botao sec" id="fimCam">Terminar</button>`, async (f) => {
+    const video = f.querySelector("video"), status = f.querySelector("#camStatus"), zoom = f.querySelector("#camZoom");
+    const desligar = () => { if (fluxo) fluxo.getTracks().forEach((t) => t.stop()); fluxo = null; };
+    aoFecharFolha = () => { parar = true; desligar(); if (aoTerminar) setTimeout(aoTerminar, 0); };  // volta para quem chamou
+    f.querySelector("#fimCam").onclick = fecharFolha;
+    const usar = (c) => {
+      if (navigator.vibrate) navigator.vibrate(60);
+      f.querySelector("#camNovo").innerHTML = "";
+      if (achou(c) === false) {
+        status.textContent = "Lido: " + c + " — não cadastrado.";
+        if (pode("produtos:editar")) f.querySelector("#camNovo").innerHTML = `<button class="botao" id="camCad">＋ Cadastrar produto com o código ${esc(c)}</button>`;
+        const cad = f.querySelector("#camCad");
+        if (cad) cad.onclick = () => { fecharFolha(); naoCadastrado(c, true); };
+      } else status.textContent = "Lido: " + c;
+    };
+    f.querySelector("#camDigitar").onclick = () => { const c = (prompt("Digite o código de barras:") || "").trim(); if (c) usar(c); };
+    async function abrir() {
+      desligar();
+      const id = cameras.length ? cameras[qual % cameras.length].deviceId : null;
+      fluxo = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+        ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: "environment" } }),
+        width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } });
+      if (parar) { desligar(); return; }
+      trilha = fluxo.getVideoTracks()[0];
+      video.srcObject = fluxo; await video.play();
+      const cap = (trilha.getCapabilities && trilha.getCapabilities()) || {};
+      // zoom da própria câmera quando o celular deixa (Android); senão zoom digital (amplia o meio da imagem)
+      f.querySelector("#camZoomCx").hidden = false;
+      if (cap.zoom && cap.zoom.max > cap.zoom.min) {
+        zoom.min = cap.zoom.min; zoom.max = Math.min(cap.zoom.max, 8); zoom.step = cap.zoom.step || 0.1; zoom.value = cap.zoom.min;
+        zoom.dataset.camera = "1";
+      } else { zoom.min = 1; zoom.max = 4; zoom.step = 0.1; zoom.value = 1; delete zoom.dataset.camera; }
+      zoomDigital = 1; video.style.transform = ""; f.querySelector("#camZoomV").textContent = Number(zoom.value).toFixed(1).replace(".", ",") + "×";
+      f.querySelector("#camLuz").hidden = !cap.torch;
+      status.textContent = "Procurando o código… Toque na imagem para focar.";
+      return cap;
+    }
+    let cap = {};
+    try {
+      cap = await abrir();
+      cameras = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && !/front|frontal|user/i.test(d.label));
+      f.querySelector("#camTroca").hidden = cameras.length < 2;
+    } catch (e) { status.textContent = "Não abriu a câmera: libere a câmera para este site (ou toque em Digitar)."; return; }
+    zoom.oninput = async () => {
+      const v = Number(zoom.value);
+      f.querySelector("#camZoomV").textContent = v.toFixed(1).replace(".", ",") + "×";
+      if (zoom.dataset.camera) { try { await trilha.applyConstraints({ advanced: [{ zoom: v }] }); } catch (e) { /* não aceitou */ } }
+      else { zoomDigital = v; video.style.transform = v > 1 ? `scale(${v})` : ""; }
+    };
+    const focar = async (x, y) => {
+      if (!trilha) return;
+      const modos = cap.focusMode || [];
+      try {
+        if (modos.includes("single-shot")) {
+          await trilha.applyConstraints({ advanced: [{ focusMode: "single-shot", ...(x != null ? { pointsOfInterest: [{ x, y }] } : {}) }] });
+          setTimeout(() => trilha && trilha.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {}), 1500);
+        } else if (modos.includes("continuous")) await trilha.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        status.textContent = modos.length ? "Focando…" : "Esta câmera foca sozinha: afaste ou aproxime um pouco o celular.";
+      } catch (e) { status.textContent = "Esta câmera foca sozinha: afaste ou aproxime um pouco o celular."; }
+    };
+    f.querySelector("#camFoco").onclick = () => focar();
+    video.addEventListener("click", (ev) => { const r = video.getBoundingClientRect(); focar((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); });
+    let luz = false;
+    f.querySelector("#camLuz").onclick = async () => { luz = !luz; try { await trilha.applyConstraints({ advanced: [{ torch: luz }] }); } catch (e) { luz = false; } };
+    f.querySelector("#camTroca").onclick = async () => {
+      qual = (qual + 1) % cameras.length; localStorage.setItem("opensac_camera", String(qual));
+      try { cap = await abrir(); status.textContent = "Câmera " + (qual + 1) + " de " + cameras.length + ". Procurando o código…"; }
+      catch (e) { status.textContent = "Essa câmera não abriu: toque em Trocar câmera de novo."; }
+    };
+    const nativos = Leitor.getSupportedFormats ? await Leitor.getSupportedFormats().catch(() => []) : [];
+    const formatos = FORMATOS_CODIGO.filter((x) => !nativos.length || nativos.includes(x));
+    const leitor = new Leitor(formatos.length ? { formats: formatos } : undefined);
+    const tela = document.createElement("canvas"), ctx = tela.getContext("2d", { willReadFrequently: true });
+    const recorte = (fator) => {  // o meio da imagem, sem reduzir: código pequeno ou longe fica maior para o leitor
+      const w = video.videoWidth / fator, h = video.videoHeight / fator;
+      tela.width = Math.round(w); tela.height = Math.round(h);
+      ctx.drawImage(video, (video.videoWidth - w) / 2, (video.videoHeight - h) / 2, w, h, 0, 0, w, h);
+      return tela;
+    };
+    let ultimo = "", quando = 0, vez = 0;
+    while (!parar) {
+      if (video.readyState >= 2 && video.videoWidth) {
+        vez++;
+        // com zoom digital lê só o que aparece; sem zoom alterna a imagem inteira e o meio ampliado
+        const fonte = zoomDigital > 1 ? recorte(zoomDigital) : vez % 2 ? video : recorte(2);
+        const achados = await leitor.detect(fonte).catch(() => []);
+        const c = achados[0] && achados[0].rawValue;
+        if (c && (c !== ultimo || Date.now() - quando > 2000)) { ultimo = c; quando = Date.now(); usar(c); }
+      }
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+  });
+}
+// código lido que não está cadastrado: oferece cadastrar o produto já com o código de barras
+function naoCadastrado(codigo, direto) {
+  if (!pode("produtos:editar")) { avisar("Código " + codigo + " não cadastrado."); return; }
+  if (direto || confirm("Código " + codigo + " não cadastrado. Cadastrar o produto agora?")) fichaProduto(null, { codigo_barras: codigo });
+}
+
+// produtos marcados "Avisar para repor" que zeraram ou chegaram no mínimo: pergunta se vão para a lista do fornecedor
+async function perguntarRepor(ids) {
+  if (!ids.length) return;
+  try {
+    const repor = await api("/api/listas/repor?ids=" + ids.join(","));
+    if (!repor.length) return;
+    const linhas = repor.slice(0, 10).map((r) => `• ${r.descricao} (estoque ${String(r.estoque).replace(".", ",")}) → ${r.fornecedor || "sem fornecedor"}`);
+    if (!confirm("Estes produtos zeraram ou chegaram no estoque mínimo:\n\n" + linhas.join("\n") + "\n\nPôr na lista de pedido do fornecedor?")) return;
+    const feitos = await post("/api/listas/repor", { itens: repor.map((r) => ({ produto_id: r.produto_id, quantidade: r.quantidade })) });
+    avisar("Na lista de pedido: " + [...new Set(feitos.map((x) => x.lista))].join(", "));
+  } catch (e) { /* sem permissão ou sem rede: a venda já foi feita */ }
+}
+
+/* ---------- ficha do produto ---------- */
+/* GTIN-8/12/13/14 com o último dígito certo (mesma conta do programa do computador) */
+function gtinValido(t) {
+  if (!/^(\d{8}|\d{12,14})$/.test(t)) return false;
+  const soma = [...t.slice(0, -1).padStart(13, "0")].reduce((s, d, i) => s + Number(d) * (i % 2 ? 1 : 3), 0);
+  return (10 - soma % 10) % 10 === Number(t.slice(-1));
+}
+const CAMPOS_PRODUTO = [["descricao", "Descrição", "texto"], ["preco", "Preço de venda", "numero"], ["codigo_barras", "Código de barras", "texto"],
+  ["unidade", "Unidade", "texto"], ["estoque_minimo", "Estoque mínimo", "numero"]];
+async function fichaProduto(produto, inicial) {
+  const novo = !produto;
+  abrirFolha(novo ? "Novo produto" : produto.descricao, '<p class="vazio">Carregando…</p>', async (f) => {
+    let codigo = produto ? produto.codigo : "";
+    if (novo) { try { codigo = (await api("/api/produtos/proximo-codigo")).codigo || ""; } catch (e) { /* digita */ } }
+    const valores = produto || { unidade: "UN", ...(inicial || {}) }, extras = await valoresRamo("produto", produto && produto.id).catch(() => ({}));
+    const grupos = demo ? null : await obter("grupos", "/api/classificacoes?tipo=grupo").catch(() => null);
+    f.querySelector(".corpo").innerHTML = `
+      ${novo ? "" : `<p class="sub num">código ${esc(produto.codigo)} · ${produto.servico ? "serviço" : `estoque <b>${esc(produto.estoque ?? 0)}</b> ${esc(produto.unidade || "")}`}</p>
+        <div class="duas"><button class="botao" id="pAdd">Pôr no pedido</button><button class="botao sec" id="pEnt">Entrada de estoque</button></div>
+        <div class="duas" style="margin-top:8px"><button class="botao sec" id="pCons">Vendas, compras e preços</button>${pode("produtos:estoque") ? '<button class="botao sec" id="pEst">Corrigir estoque</button>' : ""}
+        ${pode("produtos:editar") ? '<button class="botao sec" id="pEmb">Embalagens</button>' : ""}${pode("produtos:editar") ? '<button class="botao sec" id="pPromo">Promoção</button>' : ""}</div>`}
+      ${campos([["codigo", "Código", "texto", codigo], ...CAMPOS_PRODUTO.map(([k, r, t]) => [k, r, t, valores[k]]),
+                ...(novo ? [["estoque", "Estoque inicial", "numero", ""]] : [])], "produto")}
+      ${grupos ? `<label class="campo" for="pGrupo">Grupo</label><input class="campo-ent" id="pGrupo" list="pGrupos" maxlength="40" value="${esc(valores.grupo || "")}"><datalist id="pGrupos">${grupos.map((g) => `<option value="${esc(g.nome ?? g)}">`).join("")}</datalist>` : ""}
+      ${RAMO.servicos || valores.servico ? `<label class="marca-check"><input type="checkbox" id="pServico" ${valores.servico ? "checked" : ""}> É um serviço (vende sem ter estoque)</label>` : ""}
+      ${htmlCamposRamo("produto", extras)}
+      <div class="erro" id="pErro" role="alert"></div>
+      <button class="botao" id="pSalvar">${novo ? "Cadastrar produto" : "Salvar alterações"}</button>`;
+    const erro = (e) => { f.querySelector("#pErro").textContent = e.message; };
+    if (!novo) {
+      f.querySelector("#pAdd").onclick = () => {
+        const atual = carrinho.itens.get(produto.id);
+        carrinho.itens.set(produto.id, { produto, qtd: (atual ? atual.qtd : 0) + 1 }); atualizarCarrinho(); fecharFolha();
+      };
+      f.querySelector("#pCons").onclick = () => consultaProduto(produto);
+      for (const [b, fn] of [["#pEst", ajustarEstoque], ["#pEmb", embalagensDoProduto], ["#pPromo", (p) => fichaPromocao(p, null)]]) if (f.querySelector(b)) f.querySelector(b).onclick = () => fn(produto);
+      f.querySelector("#pEnt").onclick = async () => {
+        const q = numero(prompt("Quantidade que entrou no estoque:") || "");
+        if (!q) return;
+        try { await post("/api/produtos/entrada", { produto_id: produto.id, quantidade: q }); delete cache.produtos; fecharFolha(); avisar("Estoque atualizado."); telaProdutos(); }
+        catch (e) { erro(e); }
+      };
+    }
+    f.querySelector("#pSalvar").onclick = async (ev) => {
+      const lista = [["codigo", "", "texto"], ...CAMPOS_PRODUTO, ...(novo ? [["estoque", "", "numero"]] : [])];
+      const dados = lerCampos(f, lista), g = f.querySelector("#pGrupo"), sv = f.querySelector("#pServico");
+      if (g) dados.grupo = g.value.trim();
+      if (sv) dados.servico = sv.checked ? 1 : 0;
+      if (camposRamo("produto").length) dados.extras = lerCamposRamo(f);
+      if (!dados.descricao) { erro(new Error("Informe a descrição.")); return; }
+      const barras = String(dados.codigo_barras || "").trim();
+      if (barras && barras !== String((produto && produto.codigo_barras) || "") && !gtinValido(barras)
+          && !confirm(`Código de barras inválido: ${barras}\n\nPode ter faltado ou trocado um número. Aceitar mesmo assim?`)) return;
+      ev.target.disabled = true;
+      try {
+        if (novo) await post("/api/produtos", dados); else await post("/api/produtos/atualizar", { id: produto.id, ...dados });
+        delete cache.produtos; fecharFolha(); avisar(novo ? "Produto cadastrado." : "Produto salvo."); telaProdutos();
+      } catch (e) { erro(e); ev.target.disabled = false; }
+    };
+  });
+}
+
+/* ---------- ficha do cliente ---------- */
+const CAMPOS_CLIENTE = [["nome", "Nome", "texto"], ["nome_usual", "Apelido", "texto"], ["celular", "Celular / WhatsApp", "fone"],
+  ["telefone", "Telefone", "fone"], ["documento", "CPF ou CNPJ", "texto"], ["logradouro", "Rua", "texto"], ["numero", "Número", "texto"],
+  ["bairro", "Bairro", "texto"], ["localidade", "Cidade", "texto"], ["uf", "UF", "texto"], ["limite_credito", "Limite de crédito", "numero"]];
+function fichaCliente(cliente) {
+  const novo = !cliente;
+  abrirFolha(novo ? "Novo cliente" : cliente.nome, `
+    ${novo ? "" : `<h2>Crediário</h2><div class="segmento" role="group" aria-label="Contas" style="margin-bottom:8px">
+      <button data-sit="abertas" aria-pressed="true">Em aberto</button><button data-sit="recebidas" aria-pressed="false">Pagas</button></div>
+      <div id="cContas"><p class="vazio">Carregando…</p></div><h2>Cadastro</h2>`}
+    ${campos(CAMPOS_CLIENTE.map(([k, r, t]) => [k, r, t, cliente ? cliente[k] : ""]), "pessoa")}
+    <div id="cRamo">${novo ? htmlCamposRamo("cliente") : ""}</div>
+    <div class="erro" id="cErro" role="alert"></div>
+    <button class="botao" id="cSalvar">${novo ? "Cadastrar cliente" : "Salvar alterações"}</button>`, async (f) => {
+    f.querySelector("#cSalvar").onclick = async (ev) => {
+      const dados = lerCampos(f, CAMPOS_CLIENTE);
+      if (f.querySelector("[data-extra]")) dados.extras = lerCamposRamo(f);
+      if (!dados.nome) { f.querySelector("#cErro").textContent = "Informe o nome."; return; }
+      ev.target.disabled = true;
+      try {
+        if (novo) await post("/api/clientes", dados); else await post("/api/clientes/atualizar", { id: cliente.id, ...dados });
+        delete cache.clientes; fecharFolha(); avisar(novo ? "Cliente cadastrado." : "Cliente salvo."); telaClientes();
+      } catch (e) { f.querySelector("#cErro").textContent = e.message; ev.target.disabled = false; }
+    };
+    if (novo) return;
+    if (camposRamo("cliente").length) valoresRamo("cliente", cliente.id).then((v) => { f.querySelector("#cRamo").innerHTML = htmlCamposRamo("cliente", v); }).catch(() => {});
+    if (pode("clientes:editar")) {
+      const u = document.createElement("button"); u.className = "botao sec"; u.style.marginTop = "8px"; u.textContent = "Unificar com cadastro repetido";
+      u.onclick = () => unificarPessoa(cliente); f.querySelector("#cSalvar").after(u);
+      const x = document.createElement("button"); x.className = "botao sec"; x.style.marginTop = "8px"; x.textContent = "Contatos e referências";
+      x.onclick = () => extrasCliente(cliente); f.querySelector("#cSalvar").after(x);
+      if (cliente.pessoa_id) {
+        const e = document.createElement("button"); e.className = "botao sec"; e.style.cssText = "margin-top:8px;color:var(--erro)"; e.textContent = "Excluir cadastro";
+        e.onclick = tentar(f.querySelector("#cErro"), async () => { if (!confirm(`Excluir ${cliente.nome}? Só dá se não tiver venda nem conta.`)) return; await post("/api/pessoas/excluir", { id: cliente.pessoa_id }); delete cache.clientes; delete cache.fornecedores; fecharFolha(); avisar("Cadastro excluído."); telaClientes(); });
+        f.querySelector(".corpo").append(e);
+      }
+    }
+    const mostrarContas = async (sit) => {
+      f.querySelectorAll("[data-sit]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.sit === sit)));
+      const caixa = f.querySelector("#cContas");
+      caixa.innerHTML = '<p class="vazio">Carregando…</p>';
+      try {
+        const contas = await api(`/api/contas/lista?tipo=receber&situacao=${sit}&parte_id=${cliente.id}`);
+        const aberto = sit === "abertas";
+        // agrupa as parcelas pela venda de origem, como em Contas do cliente no computador
+        const grupos = new Map();
+        for (const c of contas) { const k = c.origem_id || 0; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
+        const devendo = contas.reduce((t, c) => t + (c.saldo ?? (c.valor - (c.pago || 0))), 0);
+        const hoje = contas.reduce((t, c) => t + (c.total ?? c.saldo ?? (c.valor - (c.pago || 0))), 0);
+        const limite = Number(cliente.limite_credito || 0);
+        caixa.innerHTML = !contas.length ? `<p class="vazio">${aberto ? "Nada em aberto." : "Nenhuma conta paga."}</p>` : `
+          ${aberto ? `<div class="destaque" style="padding:12px 16px"><div class="rotulo">Deve</div><div class="valor num" style="font-size:28px">${brl(devendo)}</div>
+            <div class="detalhe">${hoje > devendo + 0.005 ? `com juros hoje ${brl(hoje)} · ` : ""}${contas.length} parcela${contas.length > 1 ? "s" : ""}${limite > 0 ? ` · limite ${brl(limite)}` : ""}</div></div>` : ""}
+          ${[...grupos].map(([venda, ps]) => `<div class="lista" style="margin-top:10px">
+            <div class="item" style="background:var(--fundo)"><div class="meio"><div class="titulo">${venda ? "Venda nº " + venda : "Conta avulsa"}</div>
+              <div class="sub">${ps[0].emissao ? "de " + dataBr(ps[0].emissao) : ""}</div></div>
+              ${venda ? `<button class="botao sec" data-itens="${venda}" style="width:auto;padding:8px 12px;min-height:40px">Itens da venda</button>` : ""}</div>
+            ${ps.map((c) => `<button class="item" data-conta="${c.id}" ${aberto ? "" : "disabled"}><div class="meio"><div class="titulo">Parcela ${esc(c.parcela)}</div>
+              <div class="sub">${aberto ? "vence " + dataBr(c.vencimento) : (c.forma_recebimento === "cancelada" ? "cancelada em " : "paga em ") + dataBr(c.data_recebimento) + (c.forma_recebimento && c.forma_recebimento !== "cancelada" ? " · " + esc(c.forma_recebimento) : "")}</div></div>
+              <div class="lado num"><b>${brl(aberto ? (c.saldo ?? c.valor - (c.pago || 0)) : (c.total_recebido || c.pago || c.valor))}</b>
+              ${aberto && (c.dias_atraso || 0) > 0 ? `<br><span class="tag erro">${c.dias_atraso} dias</span>` : ""}</div></button>`).join("")}</div>`).join("")}
+          ${aberto ? '<p class="sub">Toque numa parcela para receber.</p>' : ""}`;
+        caixa.querySelectorAll("[data-conta]").forEach((b) => b.onclick = () =>
+          receberConta(contas.find((x) => String(x.id) === b.dataset.conta), "receber", () => fichaCliente(cliente)));
+        caixa.querySelectorAll("[data-itens]").forEach((b) => b.onclick = () => verVenda(b.dataset.itens, () => fichaCliente(cliente)));
+      } catch (e) { caixa.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+    };
+    f.querySelectorAll("[data-sit]").forEach((x) => x.onclick = () => mostrarContas(x.dataset.sit));
+    mostrarContas("abertas");
+  });
+}
+
+/* ---------- receber / pagar conta ---------- */
+async function receberConta(conta, tipo, depois) {
+  const verbo = tipo === "pagar" ? "Pagar" : "Receber";
+  abrirFolha(`${verbo} · ${conta.nome || "parcela " + conta.parcela}`, '<p class="vazio">Calculando…</p>', async (f) => {
+    try {
+      const [calc, cx] = await Promise.all([api(`/api/contas/calcular?titulo_id=${conta.id}&data=${hojeIso()}`),
+                                           api("/api/caixa/aberto").catch(() => null)]);
+      let forma = "dinheiro";
+      const desenhar = () => {
+        f.querySelector(".corpo").innerHTML = `
+          <p class="sub">Vencimento ${dataBr(conta.vencimento)} · parcela ${esc(conta.parcela)}</p>
+          <div class="lista"><div class="item"><div class="meio">Valor</div><div class="lado num">${brl(calc.valor)}</div></div>
+            ${calc.juro ? `<div class="item"><div class="meio">Juros (${calc.dias_atraso} dias)</div><div class="lado num">${brl(calc.juro)}</div></div>` : ""}
+            <div class="item"><div class="meio"><b>Total hoje</b></div><div class="lado num"><b>${brl(calc.total)}</b></div></div></div>
+          <label class="campo" for="rValor">Valor ${tipo === "pagar" ? "pago" : "recebido"}</label>
+          <input class="campo-ent num grande" id="rValor" inputmode="decimal" value="${calc.total.toFixed(2).replace(".", ",")}">
+          <label class="campo">Forma</label>
+          <div class="chips">${FORMAS_RECEBER.map(([k, r]) => `<button data-forma="${k}" aria-pressed="${forma === k}">${r}</button>`).join("")}</div>
+          <p class="sub">Valor menor que o total gera uma conta nova com o resto. Valor maior: a diferença entra como juro.</p>
+          <div class="erro" id="rErro" role="alert"></div>
+          <button class="botao" id="rOk">${verbo}</button>
+          ${pode("financeiro:baixar") && !(conta.pago > 0) ? `<button class="botao sec" id="rCancelar" style="margin-top:10px">Cancelar esta conta (sem ${tipo === "pagar" ? "pagar" : "receber"})</button>
+            <div class="duas" style="margin-top:8px"><button class="botao sec" id="rAlterar">Alterar a conta</button>${conta.origem_id ? "" : '<button class="botao sec" id="rExcluir" style="color:var(--erro)">Excluir</button>'}</div>` : ""}`;
+        if (f.querySelector("#rAlterar")) f.querySelector("#rAlterar").onclick = () => novaConta(tipo, depois, conta);
+        if (f.querySelector("#rExcluir")) f.querySelector("#rExcluir").onclick = () => excluirConta(conta, depois).catch((e) => { f.querySelector("#rErro").textContent = e.message; });
+        const rc = f.querySelector("#rCancelar");
+        if (rc) rc.onclick = async () => {
+          if (!confirm(`Cancelar a conta de ${brl(conta.valor)} sem ${tipo === "pagar" ? "pagar" : "receber"} nada? Dá para voltar atrás em Contas > Já pagas.`)) return;
+          rc.disabled = true;
+          try { await post("/api/contas/cancelar", { titulo_id: conta.id }); fecharFolha(); avisar("Conta cancelada."); depois(); }
+          catch (e) { f.querySelector("#rErro").textContent = e.message; rc.disabled = false; }
+        };
+        f.querySelectorAll("[data-forma]").forEach((b) => b.onclick = () => { forma = b.dataset.forma; const v = f.querySelector("#rValor").value; desenhar(); f.querySelector("#rValor").value = v; });
+        f.querySelector("#rOk").onclick = async (ev) => {
+          const valor = numero(f.querySelector("#rValor").value);
+          if (valor <= 0) { f.querySelector("#rErro").textContent = "Informe o valor."; return; }
+          const aMais = valor - calc.total;
+          if (aMais > 0.005 && !confirm(`Valor maior que o total. A diferença de ${brl(aMais)} será considerada como juro. Continuar?`)) return;
+          ev.target.disabled = true;
+          try {
+            await post("/api/contas/receber-titulo", { titulo_id: conta.id, valor, data: hojeIso(), forma,
+                                                       restante: aMais > 0.005 ? "juro" : valor < calc.total ? "restante" : null,
+                                                       caixa_id: cx && cx.caixa ? cx.caixa.id : null });
+            fecharFolha(); avisar(tipo === "pagar" ? "Pagamento lançado." : "Recebimento lançado."); depois();
+          } catch (e) { f.querySelector("#rErro").textContent = e.message; ev.target.disabled = false; }
+        };
+      };
+      desenhar();
+    } catch (e) { f.querySelector(".corpo").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  });
+}
+
+/* ---------- Mais ---------- */
+function opcoesMais() {  // o que esta pessoa pode abrir: usado pela tela Mais e pelo menu da tela grande
+  const op = [["contas", "Contas a receber e a pagar", "Receber, pagar, atrasadas", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'],
+    ["caixa", "Caixa", "Abrir, sangria, suprimento e fechar", '<path d="M4 9h16v11H4zM7 9V5h10v4M9 14h6"/>'],
+    ["relatorios", "Relatórios", "Em PDF, para ver ou compartilhar", '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>'],
+    ["produtos", "Produtos", "Consultar, cadastrar e dar entrada", '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>'],
+    ...(pode("compras:ver") ? [["compras", "Compras", "Entrada de nota: lê os produtos com a câmera", '<path d="M3 3h2l2.4 12h11l2-8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/>']] : []),
+    ...(pode("estoque:ver") ? [["inventario", "Inventário", "Contar o estoque com a câmera", '<path d="M4 7h16M4 12h16M4 17h10M18 15l2 2 3-3"/>']] : []),
+    ...(pode("estoque:ver") ? [["conferencia", "Conferência de mercadoria", "Ver com a câmera se a compra ou a venda está certa", '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 12l3 3 5-6"/>'],
+      ["saidas", "Perdas, consumo e doações", "Tirar do estoque sem venda", '<path d="M4 7l8-4 8 4v10l-8 4-8-4zM9 12h6"/>']] : []),
+    ...(pode("fornecedores:ver") ? [["fornecedores", "Fornecedores", "Cadastro, telefone e WhatsApp", '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>']] : []),
+    ...(pode("vendas:devolver") ? [["devolucao", "Devolução / troca", "O cliente devolveu: estoque volta e abate a conta", '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>']] : []),
+    ...(pode("produtos:ver") ? [["etiquetas", "Etiquetas de preço", "Imprimir na impressora da loja ou em PDF", '<path d="M3 12V4h8l10 10-8 8L3 12zM7.5 8.5h.01"/>'],
+      ["promocoes", "Promoções", "Preço de promoção com data para acabar", '<path d="M19 5L5 19"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>']] : []),
+    ...(pode("tabelas:ver") ? [["tabelas", "Tabelas de preço", "Atacado, à vista… outro preço para o mesmo produto", '<path d="M4 4h16v16H4zM4 10h16M12 10v10M8 7h.01"/>']] : []),
+    ...(pode("financeiro:ver") ? [["banco", "Banco", "Saldo, extrato, lançar, transferir e compensar", '<path d="M3 9l9-6 9 6zM5 9v9M10 9v9M14 9v9M19 9v9M3 21h18"/>'], ["boletos", "Boletos", "Gerar, mandar pelo WhatsApp e receber", '<path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/>'],
+      ["cheques", "Cheques", "Na carteira, depositados e devolvidos", '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 14h6M15 14h3"/>'],
+      ["cartoes", "Cartões a receber", "O que a operadora vai pagar em cada dia", '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'],
+      ["lembretes", "Lembretes", "Contas de hoje, atrasadas e aniversariantes", '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0M12 2v1"/>']] : []),
+    ...(pode("vendas:ver") ? [["telefones", "Lista telefônica", "Clientes, fornecedores e vendedores", '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>']] : []),
+    ...(pode("listas:ver") ? [["listas", "Listas de pedido", "Pedidos aos fornecedores, enviada ou não, WhatsApp", '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>']] : []),
+    ...(pode("usuarios:gerenciar") ? [["usuarios", "Usuários e horários", "Criar, trocar senha, horário de uso e liberação", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>']] : []),
+    ...(pode("auditoria:ver") ? [["auditoria", "Quem fez o quê", "As últimas ações de cada usuário", '<path d="M4 5h16M4 10h10M4 15h7M17 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.2 19.2L22 22"/>']] : []),
+    ["diagnostico", "Solucionador de problemas", "Confere o aparelho e os dados e diz o que fazer", '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
+    ...(FERRAMENTAS.some(([, l]) => l.some(ferramentaLiberada)) ? [["ferramentas", "Ferramentas", "Vários produtos de uma vez, planilha, recibo, romaneio, extrato", '<path d="M14.700 6.300a4 4 0 0 0-5.400 5.400L3 18l3 3 6.300-6.300a4 4 0 0 0 5.400-5.400l-2.700 2.700-2.300-.700-.700-2.300z"/>']] : []),
+    ...(pode("*") ? [["remoto", "Acesso remoto", "OpenSAC Assist: ajudar um computador da loja de longe", '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 10l2 2 4-4"/>']] : []),
+    ...(sozinho && !demo && pode("configuracoes:editar") ? [["copias", "Cópias de segurança", "Automáticas, guardar fora do aparelho e restaurar", '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M12 8v7M9 12l3 3 3-3"/>'],
+      ["aparelhos", "Outros aparelhos", "Ligar mais celulares e computadores nesta loja", '<rect x="2" y="5" width="13" height="10" rx="1.500"/><path d="M5 19h7M8.500 15v4"/><rect x="16" y="9" width="6" height="11" rx="1.500"/>']] : []),
+    ...(!demo && pode("produtos:ver") ? [["ramo", "Ramo da loja", "Mercado, roupa, oficina, salão: os campos de cada comércio", '<path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 20v-5h6v5"/>']] : []),
+    ...(pode("configuracoes:ver") ? [["config", "Configurações", "Empresa, vendas, caixa, crediário, backup", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>']] : []),
+    ["notificacoes", "Notificações", "Avisos neste celular: vendas, caixa, contas, estoque", '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>'],
+    ["aparencia", "Aparência", "Tema, cor, grupo de ícones e tamanho do texto", '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'],
+    ["manual", "Manual do OpenSAC", "Ajuda de todas as telas, com figuras", '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>'],
+    ["conta", "Sua conta", "Sair deste aparelho", '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']];
+  return op.filter(([k]) => (!eu.tecnobyte || !SEM_TECNOBYTE.includes(k)) && !(semServidor() && SEM_SOZINHO.includes(k)));
+}
+function telaMais() {
+  $("conteudo").innerHTML = '<div class="lista menu">' + opcoesMais().map(([k, t, sub, ico]) => `<button class="item" data-ir="${k}">
+    ${iconeTela(k, ico)}
+    <div class="meio"><div class="titulo">${t}</div><div class="sub">${sub}</div></div><span aria-hidden="true">›</span></button>`).join("") + "</div>";
+  $("conteudo").querySelectorAll("[data-ir]").forEach((b) => b.onclick = () => (b.dataset.ir === "conta" ? folhaConta() : b.dataset.ir === "manual" ? abrirManual() : irPara(b.dataset.ir)));
+}
+
+/* ---------- Notificações (Web Push do servidor da loja) ---------- */
+const ehIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const instalado = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushPossivel = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function inscricaoAtual() {
+  if (!pushPossivel()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+async function desinscreverAparelho() {
+  if (demo || sozinho || ponte || !token) return;
+  try {
+    const sub = await inscricaoAtual();
+    if (!sub) return;
+    await post("/api/notificacoes/sair", { endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe();
+  } catch (e) { /* sem push neste navegador */ }
+}
+function chaveParaBytes(b64) {
+  const s = atob((b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+async function telaNotificacoes() {
+  carregando();
+  const conteudo = $("conteudo");
+  let aviso = "";
+  if (demo) aviso = "No modo de teste não há servidor da loja, então nada é enviado. Veja abaixo os avisos que existem.";
+  else if (ehIphone && !instalado()) aviso = "No iPhone, os avisos só funcionam com o OpenSAC na Tela de Início: toque em Compartilhar (□↑), "
+    + "depois em “Adicionar à Tela de Início”, abra o OpenSAC pelo ícone novo e volte aqui. Precisa do iOS 16.4 ou mais novo.";
+  else if (!pushPossivel()) aviso = "Este navegador não recebe avisos. Use o Chrome no Android ou o Safari no iPhone (com o app na Tela de Início).";
+  else if (Notification.permission === "denied") aviso = "Os avisos estão bloqueados para este site. Libere em Ajustes do celular > Notificações "
+    + "(iPhone: Ajustes > Notificações > OpenSAC; Android: toque no cadeado ao lado do endereço > Permissões).";
+  try {
+    const sub = demo ? null : await inscricaoAtual().catch(() => null);
+    const d = await api("/api/notificacoes" + (sub ? "?endpoint=" + encodeURIComponent(sub.endpoint) : ""));
+    const ativo = !!(sub && d.inscrito), pode = !demo && pushPossivel() && !(ehIphone && !instalado()) && Notification.permission !== "denied";
+    conteudo.innerHTML = `${aviso ? `<p class="aviso-caixa">${esc(aviso)}</p>` : ""}
+      <p class="sub">Os avisos chegam mesmo com o app fechado e só neste celular. Cada um escolhe os seus; só aparecem os assuntos que você tem permissão de ver.</p>
+      <button class="botao${ativo ? " sec" : ""}" id="nAtivar" ${pode ? "" : "disabled"}>${ativo ? "Desativar neste celular" : "Ativar neste celular"}</button>
+      ${ativo ? '<div style="height:8px"></div><button class="botao sec" id="nTestar">Mandar um aviso de teste</button>' : ""}
+      <div class="erro" id="nErro" role="alert"></div>
+      <h2>Quais avisos</h2><div class="lista" style="padding:2px 14px 12px">${d.lista.map((e) => `
+        <label class="marca-check" style="justify-content:space-between;color:var(--tinta);margin:12px 0">
+          <span>${esc(e.titulo)}<br><small style="color:var(--suave)">${esc(e.texto)}${e.id === "contas_do_dia" ? " (às " + esc(d.hora_resumo) + ")" : ""}</small></span>
+          <input type="checkbox" data-ev="${e.id}" ${d.eventos[e.id] ? "checked" : ""} ${ativo ? "" : "disabled"}></label>
+        ${e.id === "venda_grande" ? `<label class="campo" for="nMin">Avisar venda a partir de (R$)</label>
+          <input class="campo-ent" id="nMin" inputmode="decimal" value="${esc(String(d.venda_minima).replace(".", ","))}" ${ativo ? "" : "disabled"}>` : ""}`).join("")}</div>`;
+    const erro = (e) => { $("nErro").textContent = e.message || String(e); };
+    const salvarPref = async () => {
+      const eventos = {};
+      conteudo.querySelectorAll("[data-ev]").forEach((c) => { eventos[c.dataset.ev] = c.checked; });
+      try { await post("/api/notificacoes/preferencias", { endpoint: sub.endpoint, eventos, venda_minima: $("nMin") ? $("nMin").value : null });
+            avisar("Avisos salvos."); } catch (e) { erro(e); }
+    };
+    if (ativo) {
+      conteudo.querySelectorAll("[data-ev]").forEach((c) => { c.onchange = salvarPref; });
+      if ($("nMin")) $("nMin").onchange = salvarPref;
+      $("nTestar").onclick = async () => {
+        try { await post("/api/notificacoes/testar", { endpoint: sub.endpoint }); avisar("Aviso enviado: deve aparecer em alguns segundos."); }
+        catch (e) { erro(e); }
+      };
+    }
+    $("nAtivar").onclick = async () => {
+      $("nAtivar").disabled = true;
+      try {
+        if (ativo) { await desinscreverAparelho(); avisar("Avisos desligados neste celular."); return telaNotificacoes(); }
+        if (await Notification.requestPermission() !== "granted") throw new Error("Sem permissão: toque em Permitir quando o celular perguntar.");
+        const reg = await navigator.serviceWorker.ready;
+        const nova = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(d.chave) });
+        await post("/api/notificacoes/inscrever", { inscricao: nova.toJSON() });
+        avisar("Avisos ligados neste celular."); telaNotificacoes();
+      } catch (e) { $("nAtivar").disabled = false; erro(e); }
+    };
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- Caixa ---------- */
+/* de onde vem o dinheiro da gaveta: só mostra o que existe */
+function gavetaDoCaixa(r, cx) {
+  const d = r.linhas.find((l) => l.forma === "dinheiro") || {};
+  return [["Troco inicial", cx.troco_inicial, true], ["Vendas em dinheiro", d.vendas, true], ["Contas recebidas", d.recebido], ["Suprimentos", r.suprimentos],
+    ["Sangrias", -r.sangrias], ["Contas pagas", -d.pago]].filter(([, v, sempre]) => sempre || v).map(([nome, v]) => [nome, v || 0]);
+}
+
+async function telaCaixa() {
+  carregando();
+  try {
+    const { caixa: cx, troco_padrao } = await api("/api/caixa/aberto");
+    if (!cx) {
+      $("conteudo").innerHTML = `<p class="vazio">O caixa está fechado.</p>
+        <label class="campo" for="cxTroco">Troco inicial (dinheiro na gaveta)</label>
+        <input class="campo-ent num" id="cxTroco" inputmode="decimal" value="${esc(troco_padrao || "")}">
+        <div class="erro" id="cxErro" role="alert"></div><button class="botao" id="cxAbrir">Abrir caixa</button>
+        <button class="botao sec" id="cxAnt" style="margin-top:8px">Caixas anteriores</button>`;
+      $("cxAnt").onclick = caixasAnteriores;
+      $("cxAbrir").onclick = async () => {
+        try { await post("/api/caixa/abrir", { troco_inicial: numero($("cxTroco").value) }); avisar("Caixa aberto."); telaCaixa(); }
+        catch (e) { $("cxErro").textContent = e.message; }
+      };
+      return;
+    }
+    const r = await api("/api/caixa/resumo?id=" + cx.id);
+    $("conteudo").innerHTML = `
+      <div class="destaque"><div class="rotulo">Caixa aberto ${cx.aberto_em ? "desde " + new Date(cx.aberto_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : ""}</div>
+        <div class="valor num">${brl(r.total_vendido)}</div><div class="detalhe">Total vendido neste caixa · ${r.vendas} ${r.vendas === 1 ? "venda" : "vendas"}${r.estornadas ? ` · ${r.estornadas} estornada(s)` : ""}</div>${r.tecnobyte ? `<div class="detalhe">${r.tecnobyte.vendas} no Tecnobyte: ${brl(r.tecnobyte.total)}</div>` : ""}</div>
+      ${r.tecnobyte && r.tecnobyte.aviso ? `<p class="erro" role="alert">${esc(r.tecnobyte.aviso)}</p>` : ""}
+      <h2>Dinheiro na gaveta</h2>
+      <div class="lista" id="cxGaveta">${gavetaDoCaixa(r, cx).map(([nome, v]) => `<div class="item"><div class="meio">${nome}</div><div class="lado num">${brl(v)}</div></div>`).join("")}
+        <div class="item"><div class="meio"><b>Deve ter na gaveta</b></div><div class="lado num"><b>${brl(r.esperado.dinheiro)}</b></div></div></div>
+      <h2>Esperado em cada forma</h2>
+      <div class="lista">${r.linhas.map((l) => `<div class="item"><div class="meio">${esc(l.nome)}</div>
+        <div class="lado num">${l.conferir ? brl(l.esperado) : brl(l.vendas) + " a prazo"}</div></div>`).join("")}</div>
+      <div class="pilha"><div class="duas"><button class="botao sec" data-mov="sangria">Sangria</button><button class="botao sec" data-mov="suprimento">Suprimento</button></div>
+        <div class="duas"><button class="botao sec" id="cxPdf">Relatório (PDF)</button><button class="botao sec" id="cxImp">Imprimir</button></div><button class="botao" id="cxFechar">Fechar caixa</button></div>
+      ${(r.movimentos || []).length ? `<h2>Sangrias e suprimentos</h2><div class="lista">${r.movimentos.map((m) => `<div class="item"><div class="meio"><div class="titulo">${m.tipo === "sangria" ? "Sangria" : "Suprimento"}</div>
+        <div class="sub">${esc([String(m.quando || "").slice(11, 16), m.motivo, m.usuario].filter(Boolean).join(" · "))}</div></div><div class="lado num">${brl(m.tipo === "sangria" ? -m.valor : m.valor)}</div></div>`).join("")}</div>` : ""}`;
+    $("conteudo").querySelectorAll("[data-mov]").forEach((b) => b.onclick = () => {
+      const tipo = b.dataset.mov;
+      abrirFolha(tipo === "sangria" ? "Sangria (tirar dinheiro)" : "Suprimento (pôr dinheiro)",
+        `${campos([["valor", "Valor", "numero", ""], ["motivo", "Observação (de quê, para onde)", "texto", ""]])}<div class="erro" id="mErro"></div><button class="botao" id="mOk">Lançar</button>`, (f) => {
+          f.querySelector("#mOk").onclick = async () => {
+            try { await post("/api/caixa/movimento", { caixa_id: cx.id, tipo, ...lerCampos(f, [["valor", "", "numero"], ["motivo", "", "texto"]]) });
+                  fecharFolha(); avisar("Lançado."); telaCaixa(); }
+            catch (e) { f.querySelector("#mErro").textContent = e.message; }
+          };
+        });
+    });
+    $("cxImp").onclick = () => imprimir("/api/caixa/pdf?id=" + cx.id, "Caixa nº " + cx.id);
+    $("cxPdf").onclick = () => baixar("/api/caixa/pdf?id=" + cx.id, `caixa-${cx.id}.pdf`).catch((e) => avisar(e.message));
+    $("cxFechar").insertAdjacentHTML("afterend", '<button class="botao sec" id="cxAnt" style="margin-top:8px">Caixas anteriores</button>'); $("cxAnt").onclick = caixasAnteriores;
+    $("cxFechar").onclick = () => {
+      const conferir = r.linhas.filter((l) => l.conferir);
+      abrirFolha("Fechar caixa", `<p class="sub">Conte e digite o que tem de cada forma. Em branco = igual ao esperado.</p>
+        ${campos(conferir.map((l) => [l.forma, `${l.nome} (esperado ${brl(l.esperado)})`, "numero", ""]))}
+        <div class="erro" id="fErro"></div><button class="botao" id="fOk">Fechar caixa</button>`, (f) => {
+        f.querySelector("#fOk").onclick = async () => {
+          const contado = {};
+          for (const l of conferir) { const v = f.querySelector("#f_" + l.forma).value.trim(); if (v) contado[l.forma] = numero(v); }
+          try {
+            const fim = await post("/api/caixa/fechar", { caixa_id: cx.id, contado });
+            fecharFolha(); avisar(fim.diferenca ? "Caixa fechado. Diferença: " + brl(fim.diferenca) : "Caixa fechado, sem diferença."); telaCaixa();
+          } catch (e) { f.querySelector("#fErro").textContent = e.message; }
+        };
+      });
+    };
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- Relatórios ---------- */
+async function telaRelatorios() { desta();
+  $("conteudo").innerHTML = `<div class="busca">${ICONE_BUSCA}<input id="buscaRel" type="search" placeholder="Procurar relatório"></div><div id="listaRel"><p class="vazio">Carregando…</p></div>`;
+  try {
+    const cat = await obter("relatorios", "/api/relatorios");
+    const desenhar = () => {
+      const t = semAcento($("buscaRel").value.trim());
+      const achados = t ? cat.filter((r) => semAcento(r.titulo).includes(t)) : cat;
+      $("listaRel").innerHTML = '<div class="lista">' + achados.map((r) => `<button class="item" data-rel="${esc(r.nome)}"><div class="meio"><div class="titulo">${esc(r.titulo)}</div></div><span aria-hidden="true">›</span></button>`).join("") + "</div>";
+    };
+    $("buscaRel").addEventListener("input", desenhar);
+    $("listaRel").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-rel]");
+      if (!b) return;
+      const r = cat.find((x) => x.nome === b.dataset.rel);
+      const inicioMes = hojeIso().slice(0, 8) + "01";
+      abrirFolha(r.titulo, `${r.periodo ? campos([["de", "De", "data", inicioMes], ["ate", "Até", "data", hojeIso()]]) : ""}
+        <div class="erro" id="relErro"></div><div class="pilha"><button class="botao" id="relVer">Ver na tela</button><button class="botao sec" id="relPdf">Abrir / compartilhar PDF</button><button class="botao sec" id="relImp">Imprimir</button></div>`, (f) => {
+        f.querySelector("#relVer").onclick = () => {
+          const q = new URLSearchParams({ nome: r.nome });
+          if (r.periodo) { q.set("de", f.querySelector("#f_de").value); q.set("ate", f.querySelector("#f_ate").value); }
+          verRelatorio(r, q);
+        };
+        f.querySelector("#relImp").onclick = () => {
+          const q = new URLSearchParams({ nome: r.nome });
+          if (r.periodo) { q.set("de", f.querySelector("#f_de").value); q.set("ate", f.querySelector("#f_ate").value); }
+          imprimir("/api/relatorios/arquivo?" + q, r.titulo);
+        };
+        f.querySelector("#relPdf").onclick = async (ev) => {
+          ev.target.disabled = true;
+          const q = new URLSearchParams({ nome: r.nome });
+          if (r.periodo) { q.set("de", f.querySelector("#f_de").value); q.set("ate", f.querySelector("#f_ate").value); }
+          try { await baixar("/api/relatorios/arquivo?" + q, r.nome + ".pdf"); } catch (e) { f.querySelector("#relErro").textContent = e.message; }
+          ev.target.disabled = false;
+        };
+      });
+    });
+    desenhar();
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- quem está usando (permissões) ---------- */
+let eu = { permissoes: [] };
+const vendedorTravado = () => !!(eu && eu.vendedor_id) && !pode("vendas:alterar-vendedor");
+const pode = (p) => { const l = (eu && eu.permissoes) || []; return l.includes("*") || l.includes(p); };
+async function carregarEu() {
+  try { eu = await api("/api/eu"); } catch (e) { eu = { permissoes: [] }; }
+  if (!eu || !Array.isArray(eu.permissoes)) eu = { ...(eu || {}), permissoes: [] };
+  try { window.PREFS = await obter("preferencias", "/api/preferencias"); limitarTextos = PREFS.textos_limite_original !== "0"; } catch (e) { /* fica ligado */ }
+  await carregarRamo();
+  mostrarTecnobyte();
+  const lib = eu.acesso && eu.acesso.liberado_ate;
+  $("seloLiberado").hidden = !lib;
+  if (lib) $("seloLiberado").textContent = "Liberado até " + lib.slice(11, 16);
+}
+
+/* ---------- Tecnobyte ao vivo: o app só consulta ---------- */
+const SEM_TECNOBYTE = ["conferencia", "vender", "inventario", "devolucao", "boletos", "listas"];  // telas que servem para gravar
+function mostrarTecnobyte() {
+  const t = eu.tecnobyte, faixa = $("faixaTecnobyte");
+  document.querySelector('[data-aba="vender"]').hidden = !!t;
+  faixa.hidden = !t;
+  if (!t) return;
+  const quando = t.atualizado_em ? new Date(t.atualizado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  faixa.classList.toggle("erro", !!t.erro);
+  faixa.textContent = !t.pronta ? "Preparando a cópia do Tecnobyte… " + (t.erro || t.progresso || "")
+    : t.erro ? `Sem ligação com o Tecnobyte. Dados de ${quando}.` : `Dados do Tecnobyte, lidos em ${quando}. Só consulta.`;
+}
+setInterval(async () => {
+  if (!eu.tecnobyte || document.hidden || !token) return;
+  try { const novo = (await api("/api/eu")).tecnobyte; if (novo && eu.tecnobyte && novo.atualizado_em !== eu.tecnobyte.atualizado_em) { for (const k in cache) delete cache[k]; if (abaAtual === "inicio" && !document.querySelector(".folha")) irPara("inicio"); } eu.tecnobyte = novo; mostrarTecnobyte(); } catch (e) { /* tenta na próxima */ }
+}, 60000);
+
+/* ---------- fora do horário ---------- */
+function mostrarBloqueio(texto) {
+  fecharFolha();
+  $("telaApp").hidden = true; $("telaLogin").hidden = true; $("telaBloqueio").hidden = false;
+  $("textoBloqueio").textContent = texto;
+}
+$("bTentar").addEventListener("click", async () => {
+  $("telaBloqueio").hidden = true;
+  if (token) iniciarApp(); else prepararLogin();
+});
+$("bSairBloq").addEventListener("click", () => { $("telaBloqueio").hidden = true; encerrar(); });
+
+/* ---------- Aparência (cada aparelho escolhe a sua) ---------- */
+const CORES = { verde: ["#15803d", "#0f5c2c", "#dcf3e4", "#34c26b", "#7fe0a5", "#173b26"],
+  azul: ["#1d4ed8", "#1e3a8a", "#dbe6fe", "#5b8cff", "#a9c2ff", "#1a2a52"],
+  roxo: ["#7c3aed", "#5b21b6", "#ede5fe", "#a98bff", "#d0c0ff", "#2e2150"],
+  laranja: ["#c2410c", "#9a3412", "#fde6d8", "#f28a4b", "#ffc39d", "#46261a"],
+  grafite: ["#334155", "#1e293b", "#e2e8f0", "#94a3b8", "#cbd5e1", "#273241"] };
+/* ---------- grupos de ícones (Aparência): coloridos do programa, em quadradinhos ou só o traço ---------- */
+const COR_ICONE = { contas: "#16a34a", caixa: "#0f766e", relatorios: "#2563eb", produtos: "#d97706", compras: "#ea580c", inventario: "#ca8a04", conferencia: "#16a34a", saidas: "#dc2626",
+  fornecedores: "#0891b2", devolucao: "#0284c7", etiquetas: "#7c3aed", promocoes: "#db2777", tabelas: "#4f46e5", banco: "#1d4ed8", boletos: "#475569", cheques: "#0d9488", cartoes: "#6d28d9", lembretes: "#e11d48",
+  telefones: "#059669", listas: "#0369a1", usuarios: "#4338ca", auditoria: "#57534e", diagnostico: "#b91c1c", ferramentas: "#92400e", remoto: "#0e7490", copias: "#15803d", aparelhos: "#2563eb", ramo: "#be123c", config: "#64748b", notificacoes: "#d97706", aparencia: "#c026d3", manual: "#7c3aed",
+  conta: "#334155", inicio: "#16a34a", vender: "#2563eb", vendas: "#ea580c", clientes: "#0891b2", mais: "#64748b" };
+const grupoIcones = () => JSON.parse(localStorage.getItem("aparencia") || "{}").icones || "coloridos";
+function iconeTela(tela, traco, grupo = grupoIcones()) {  // traco = miolo do svg simples
+  if (grupo === "coloridos" && ICONES_COR[tela]) return `<img class="ico" src="${ICONES_COR[tela]}" alt="" width="40" height="40">`;
+  const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${traco}</svg>`;
+  return grupo === "quadrados" ? `<span class="ico-quadro" style="background:${COR_ICONE[tela] || "var(--marca)"}">${svg}</span>` : svg;
+}
+const TRACO_BARRA = {};  // o traço original de cada botão da barra de baixo
+function pintarBarra() {
+  document.querySelectorAll(".abas [data-aba]").forEach((b) => {
+    const k = b.dataset.aba, atual = b.firstElementChild;
+    if (!TRACO_BARRA[k]) TRACO_BARRA[k] = atual.innerHTML;
+    atual.outerHTML = iconeTela(k, TRACO_BARRA[k]);
+  });
+}
+function aplicarAparencia() {
+  pintarBarra();
+  const a = JSON.parse(localStorage.getItem("aparencia") || "{}");
+  const raiz = document.documentElement;
+  raiz.dataset.tema = a.tema || "auto";
+  const escuro = a.tema === "escuro" || ((a.tema || "auto") === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  raiz.classList.toggle("escuro", escuro);
+  const c = CORES[a.cor || "verde"];
+  const [marca, escura, clara] = escuro ? [c[3], c[4], c[5]] : [c[0], c[1], c[2]];
+  raiz.style.setProperty("--marca", marca); raiz.style.setProperty("--marca-escura", escura); raiz.style.setProperty("--marca-clara", clara);
+  raiz.style.fontSize = a.texto === "grande" ? "18px" : "";
+  document.body.style.fontSize = a.texto === "grande" ? "18px" : "";
+  document.querySelector('meta[name="theme-color"]').content = marca;
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", aplicarAparencia);
+aplicarAparencia();
+function telaAparencia() {
+  const a = JSON.parse(localStorage.getItem("aparencia") || "{}");
+  const grupo = (chave, titulo, opcoes) => `<h2>${titulo}</h2><div class="chips">${opcoes.map(([k, r]) =>
+    `<button data-ap="${chave}" data-v="${k}" aria-pressed="${(a[chave] || opcoes[0][0]) === k}">${r}</button>`).join("")}</div>`;
+  $("conteudo").innerHTML = grupo("tema", "Tema", [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]])
+    + grupo("cor", "Cor de destaque", Object.keys(CORES).map((k) => [k, k[0].toUpperCase() + k.slice(1)]))
+    + `<h2>Ícones</h2><div class="lista">${[["coloridos", "Coloridos", "Os mesmos do programa do computador"], ["quadrados", "Quadradinhos", "Desenho branco em fundo colorido"], ["simples", "Simples", "Só o traço, na cor de destaque"]].map(([k, r, sub]) =>
+      `<button class="item escolha-icones" data-ap="icones" data-v="${k}" aria-pressed="${grupoIcones() === k}"><div class="meio"><div class="titulo">${r}${grupoIcones() === k ? ' <span class="tag">em uso</span>' : ""}</div><div class="sub">${sub}</div>
+        <div class="amostra">${["inicio", "vender", "vendas", "clientes", "mais"].map((t) => iconeTela(t, TRACO_BARRA[t], k)).join("")}</div></div></button>`).join("")}</div>`
+    + grupo("texto", "Tamanho do texto", [["normal", "Normal"], ["grande", "Grande"]])
+    + (telaLarga.matches ? grupo("tela", "Tela do computador", [["auto", "Como no programa"], ["celular", "Como no celular"]]) : "")
+    + '<p class="sub">Vale só para este aparelho.</p>';
+  $("conteudo").querySelectorAll("[data-ap]").forEach((b) => b.onclick = () => {
+    a[b.dataset.ap] = b.dataset.v; localStorage.setItem("aparencia", JSON.stringify(a)); aplicarAparencia(); aplicarTelaGrande(); telaAparencia();
+  });
+}
+
+/* ---------- Vender (PDV no celular) ---------- */
+const vendaAtual = {};  // vendedor, cliente e observação da venda em andamento (pedVend, pedCli, pedObs)
+// Número que esta venda deve receber. Quem dá o número de verdade é o servidor, ao concluir: dois aparelhos nunca ficam com o mesmo.
+async function mostrarNumeroVenda() {
+  try { const r = await api("/api/vendas/proximo"); if ($("vNumero")) $("vNumero").textContent = "Venda nº " + r.numero; }
+  catch (e) { /* sem permissão para consultar vendas ou sem rede: fica “Venda nova” */ }
+}
+async function telaVender() { desta();
+  $("conteudo").innerHTML = '<p class="vazio">Carregando…</p>';
+  let produtos = [], clientes = [], vendedores = [], tabelas = [];
+  try {
+    if (pode("tabelas:ver")) tabelas = (await api("/api/tabelas-preco?ativas=1").catch(() => [])).filter((t) => !/^padr[aã]o$/i.test(t.nome));
+    [produtos, clientes, vendedores] = await Promise.all([obter("produtos", "/api/produtos?leve=1"),
+      obter("clientes", "/api/clientes?leve=1").catch(() => []), obter("vendedores", "/api/vendedores?leve=1").catch(() => [])]);
+  } catch (e) { falhou(e); return; }
+  $("conteudo").innerHTML = `
+    <div class="linha-acoes" style="justify-content:space-between;align-items:center"><div class="titulo num" id="vNumero">Venda nova</div>
+      <button class="botao sec" id="vLocalizar" style="width:auto;padding:9px 14px">Localizar venda</button></div>
+    <div class="duas">
+      <div><label class="campo" for="vVend">Vendedor</label>
+        <select class="campo-ent" id="vVend"><option value="">Escolha</option>${vendedores.filter((v) => v.ativo !== 0)
+          .map((v) => `<option value="${v.id}">${esc(v.nome)}</option>`).join("")}</select></div>
+      <div><label class="campo" for="vCli">Cliente</label>
+        <input class="campo-ent" id="vCli" list="vClientes" placeholder="Consumidor final"></div>
+    </div>
+    <datalist id="vClientes">${clientes.map((c) => `<option value="${esc(c.nome)}">`).join("")}</datalist>
+    ${tabelas.length ? seletor("vTab", "Tabela de preço", [["", "Preço normal"], ...tabelas.map((t) => [t.id, t.nome])], vendaAtual.tabela ? vendaAtual.tabela.id : "") : ""}
+    <div class="linha-acoes" style="margin-top:12px"><div class="busca">${ICONE_BUSCA}
+      <input id="vBusca" type="search" placeholder="Produto, código ou código de barras" autocomplete="off" enterkeyhint="done"></div>
+      <button class="quadrado" id="vCam" aria-label="Ler código de barras com a câmera">${ICONE_CAMERA}</button></div>
+    <div id="vSugestoes"></div>
+    <div id="vItens"></div>
+    <div style="height:84px"></div>
+    <div class="total-fixo"><div class="meio"><div class="sub" id="vQtd"></div><div class="grande num" id="vTotal"></div></div>
+      <button class="botao" id="vPagar" style="width:auto;padding:13px 22px">Pagamento</button></div>`;
+  $("carrinho").hidden = true;
+  $("vLocalizar").onclick = () => { irPara("vendas"); $("buscaVendas").focus(); };
+  mostrarNumeroVenda();
+  if (!vendaAtual.pedVend || vendedorTravado()) vendaAtual.pedVend = eu.vendedor_id ? String(eu.vendedor_id) : vendaAtual.pedVend;
+  $("vVend").value = vendaAtual.pedVend || ""; $("vVend").disabled = vendedorTravado(); $("vCli").value = vendaAtual.pedCli || "";
+  $("vVend").onchange = () => { vendaAtual.pedVend = $("vVend").value; };
+  if ($("vTab")) $("vTab").onchange = async () => {
+    const id = Number($("vTab").value);
+    try {
+      if (!id) delete vendaAtual.tabela;
+      else { const t = await api("/api/tabelas-preco?id=" + id); vendaAtual.tabela = { id, nome: t.nome, precos: Object.fromEntries(t.produtos.map((p) => [p.produto_id, p.preco])) }; }
+    } catch (e) { avisar(e.message); $("vTab").value = vendaAtual.tabela ? vendaAtual.tabela.id : ""; }
+    desenharItens();
+  };
+  $("vCli").oninput = () => { vendaAtual.pedCli = $("vCli").value; };
+  const por = (p, qtd = 1) => {
+    const atual = carrinho.itens.get(p.id);
+    carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + qtd, desconto: atual ? atual.desconto || 0 : 0 });
+    if (navigator.vibrate) navigator.vibrate(30);
+    desenharItens();
+  };
+  const sugerir = () => {
+    const t = semAcento($("vBusca").value.trim());
+    if (!t) { $("vSugestoes").innerHTML = ""; return; }
+    const achados = produtos.filter((p) => semAcento(p.descricao).includes(t) || semAcento(p.extras_texto).includes(t) || semAcento(p.codigo) === t || String(p.codigo_barras || "") === t).slice(0, 8);
+    $("vSugestoes").innerHTML = achados.length ? '<div class="lista" style="margin-bottom:10px">' + achados.map((p) => `
+      <button class="item" data-p="${p.id}"><div class="meio"><div class="titulo">${esc(p.descricao)}</div>
+      <div class="sub num">código ${esc(p.codigo)} · ${p.servico ? "serviço" : "estoque " + esc(p.estoque ?? 0)}${p.extras_texto ? " · " + esc(p.extras_texto) : ""}</div></div>
+      <div class="lado num"><b>${brl(precoVenda(p))}</b></div></button>`).join("") + "</div>"
+      : '<p class="sub" style="margin:0 4px 10px">Nenhum produto com esse nome ou código.</p>';
+  };
+  $("vBusca").oninput = sugerir;
+  $("vBusca").onkeydown = (ev) => {
+    if (ev.key !== "Enter") return;
+    const t = $("vBusca").value.trim();
+    const exato = produtos.find((p) => String(p.codigo_barras || "") === t || String(p.codigo) === t);
+    if (exato) { por(exato); $("vBusca").value = ""; sugerir(); }
+  };
+  $("vSugestoes").onclick = (ev) => {
+    const b = ev.target.closest("[data-p]");
+    if (b) { por(produtos.find((x) => String(x.id) === b.dataset.p)); $("vBusca").value = ""; sugerir(); $("vBusca").focus(); }
+  };
+  $("vCam").onclick = () => lerCodigo((codigo) => {
+    const p = produtos.find((x) => String(x.codigo_barras || "") === codigo || String(x.codigo) === codigo);
+    if (p) { por(p); avisar("+1 " + p.descricao); return true; }
+    return false;
+  });
+  $("vItens").onclick = (ev) => {
+    const b = ev.target.closest("[data-mais],[data-menos],[data-item]");
+    if (!b) return;
+    const id = Number(b.dataset.mais || b.dataset.menos || b.dataset.item), item = carrinho.itens.get(id);
+    if (b.dataset.item) { editarItem(item, desenharItens); return; }
+    item.qtd += b.dataset.mais ? 1 : -1;
+    if (item.qtd <= 0) carrinho.itens.delete(id);
+    desenharItens();
+  };
+  $("vPagar").onclick = () => {
+    if (!carrinho.itens.size) { avisar("Ponha ao menos um produto."); $("vBusca").focus(); return; }
+    abrirPedido();
+  };
+  desenharItens();
+  if (emTabela()) $("vBusca").focus();
+}
+function desenharItens() {
+  if (!$("vItens")) { atualizarCarrinho(); return; }
+  const itens = [...carrinho.itens.values()];
+  $("vItens").innerHTML = itens.length ? (emTabela() ? grade("venda", itens) : '<div class="lista">' + itens.map(({ produto, qtd, desconto }) => {
+    const preco = precoVenda(produto);
+    return `<div class="item"><button class="meio" data-item="${produto.id}" style="background:none;border:0;text-align:left;padding:0">
+      <div class="titulo">${esc(produto.descricao)}</div>
+      <div class="sub num">${brl(preco)} cada${desconto ? " · desc. " + brl(desconto) : ""}</div>
+      <div class="num"><b>${brl(preco * qtd - (desconto || 0))}</b></div></button>
+      <div class="qtd"><button data-menos="${produto.id}" aria-label="Menos">−</button><span class="num">${qtd}</span>
+      <button data-mais="${produto.id}" aria-label="Mais">+</button></div></div>`;
+  }).join("") + "</div>") : '<p class="vazio">Busque ou leia o código para pôr produtos na venda.</p>';
+  const { n, t } = totalCarrinho();
+  $("vQtd").textContent = `${n} ${n === 1 ? "item" : "itens"}`;
+  $("vTotal").textContent = brl(t);
+}
+function editarItem(item, depois) {
+  const preco = precoVenda(item.produto);
+  abrirFolha(item.produto.descricao, `<p class="sub num">${brl(preco)} cada · ${item.produto.servico ? "serviço" : "estoque " + esc(item.produto.estoque ?? 0)}</p>
+    ${campos([["qtd", "Quantidade", "numero", String(item.qtd).replace(".", ",")], ["desc", "Desconto no item (R$)", "numero", item.desconto ? String(item.desconto).replace(".", ",") : ""]])}
+    <div class="pilha"><button class="botao" id="iOk">Aplicar</button><button class="botao sec" id="iTirar" style="color:var(--erro)">Tirar da venda</button></div>`, (f) => {
+    f.querySelector("#iOk").onclick = () => {
+      const q = numero(f.querySelector("#f_qtd").value), d = numero(f.querySelector("#f_desc").value);
+      if (q <= 0) carrinho.itens.delete(item.produto.id); else { item.qtd = q; item.desconto = Math.min(d, preco * q); }
+      fecharFolha(); depois();
+    };
+    f.querySelector("#iTirar").onclick = () => { carrinho.itens.delete(item.produto.id); fecharFolha(); depois(); };
+  });
+}
+
+/* ---------- Listas de pedido (as mesmas do computador) ---------- */
+const dataHora = (v) => { if (!v) return ""; const [d, h] = String(v).split(/[ T]/); const [a, m, dia] = d.split("-");
+  return `${dia}/${m}/${a}${h ? " " + h.slice(0, 5) : ""}`; };
+async function telaListas() {
+  carregando();
+  try {
+    const listas = await api("/api/listas");
+    $("conteudo").innerHTML = `<div class="linha-acoes"><p class="sub" style="flex:1">Não enviadas primeiro. A lista de pedido de cada fornecedor junta os produtos que acabam nas vendas.</p>
+      ${pode("listas:editar") ? `<button class="quadrado" id="novaLista" aria-label="Nova lista">${ICONE_MAIS}</button>` : ""}</div>
+      ${listas.length ? '<div class="lista">' + listas.map((l) => `<button class="item" data-lista="${l.id}"><div class="meio">
+        <div class="titulo">${esc(l.nome)} ${l.enviada ? '<span class="tag">enviada</span>' : '<span class="tag" style="background:var(--alerta,#b45309);color:#fff">não enviada</span>'}</div>
+        <div class="sub">${l.itens} item(ns)${l.fornecedor ? " · " + esc(l.fornecedor) : ""} · alterada ${esc(dataHora(l.alterada || l.criada))}
+        ${l.enviada ? " · enviada " + esc(dataHora(l.enviada_em)) : ""}</div></div><span aria-hidden="true">›</span></button>`).join("") + "</div>"
+        : '<p class="vazio">Nenhuma lista ainda.</p>'}`;
+    if ($("novaLista")) $("novaLista").onclick = () => fichaLista(null);
+    $("conteudo").querySelectorAll("[data-lista]").forEach((b) => b.onclick = async () => {
+      try { fichaLista(await api("/api/listas?id=" + b.dataset.lista)); } catch (e) { avisar(e.message); }
+    });
+  } catch (e) { falhou(e); }
+}
+async function fichaLista(lista, rascunho) {
+  const editar = pode("listas:editar");
+  const l = rascunho || (lista ? { ...lista, itens: lista.itens.map((i) => ({ ...i })) } : { nome: "", fornecedor_id: null, telefone: "", itens: [] });
+  let fornecedores = [], produtos = [];
+  try { [fornecedores, produtos] = await Promise.all([api("/api/fornecedores").catch(() => []), obter("produtos", "/api/produtos?leve=1")]); } catch (e) { /* sem lista */ }
+  const qtd = (q) => String(Number(q)).replace(".", ",");
+  abrirFolha(lista ? l.nome : "Nova lista", "", (f) => {
+    const corpo = f.querySelector(".corpo");
+    const desenhar = () => {
+      corpo.innerHTML = `${lista ? `<p class="sub">Criada ${esc(dataHora(l.criada))} · alterada ${esc(dataHora(l.alterada))} ·
+          <b>${l.enviada ? "ENVIADA " + esc(dataHora(l.enviada_em)) : "NÃO ENVIADA"}</b></p>` : ""}
+        <label class="campo" for="lNome">Nome</label><input class="campo-ent" id="lNome" maxlength="80" value="${esc(l.nome)}" ${editar ? "" : "disabled"}>
+        <label class="campo" for="lForn">Fornecedor</label><select class="campo-ent" id="lForn" ${editar ? "" : "disabled"}><option value="">(nenhum)</option>
+          ${fornecedores.map((x) => `<option value="${x.id}" ${String(x.id) === String(l.fornecedor_id) ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select>
+        <label class="campo" for="lFone">WhatsApp</label><input class="campo-ent" id="lFone" inputmode="tel" value="${esc(l.telefone || "")}" placeholder="vazio = o do fornecedor" ${editar ? "" : "disabled"}>
+        <h2>Itens (${l.itens.length})</h2>
+        <div class="lista">${l.itens.map((i, n) => `<div class="item"><div class="meio"><div class="titulo">${esc(i.descricao)}</div></div>
+          ${editar ? `<input class="campo-ent num" style="width:5.5em" inputmode="decimal" data-q="${n}" value="${qtd(i.quantidade)}" aria-label="Quantidade">
+          <span class="sub">${esc(i.unidade || "UN")}</span><button class="quadrado" data-tira="${n}" aria-label="Tirar">✕</button>`
+          : `<span class="num">${qtd(i.quantidade)} ${esc(i.unidade || "UN")}</span>`}</div>`).join("") || '<p class="vazio">Sem itens.</p>'}</div>
+        ${editar ? `<div class="linha-acoes" style="margin-top:10px"><div class="busca">${ICONE_BUSCA}<input id="lBusca" type="search" list="lSug" placeholder="Produto ou texto livre"></div>
+          <button class="quadrado" id="lLer" aria-label="Ler código de barras">${ICONE_CAMERA}</button><button class="quadrado" id="lAdd" aria-label="Pôr na lista">${ICONE_MAIS}</button></div>
+          <datalist id="lSug"></datalist>` : ""}
+        <div class="erro" id="lErro" role="alert"></div>
+        ${editar ? '<button class="botao" id="lSalvar">Salvar lista</button>' : ""}
+        ${lista ? `<button class="botao sec" id="lZap" style="margin-top:8px">Mandar pelo WhatsApp</button>
+          ${editar ? `<button class="botao sec" id="lEnv" style="margin-top:8px">${l.enviada ? "Marcar como não enviada" : "Marcar como enviada"}</button>
+          <button class="botao sec" id="lExc" style="margin-top:8px;color:var(--erro,#b91c1c)">Excluir lista</button>` : ""}` : ""}`;
+      ligar();
+    };
+    const guardarCampos = () => {
+      if (!editar) return;
+      l.nome = corpo.querySelector("#lNome").value.trim(); l.fornecedor_id = corpo.querySelector("#lForn").value || null;
+      l.telefone = corpo.querySelector("#lFone").value.trim();
+      corpo.querySelectorAll("[data-q]").forEach((e) => { const v = numero(e.value); if (v > 0) l.itens[Number(e.dataset.q)].quantidade = v; });
+    };
+    const por = (p, texto) => {
+      guardarCampos();
+      if (p && l.itens.some((i) => i.produto_id === p.id)) { avisar("Já está na lista."); return; }
+      l.itens.push(p ? { produto_id: p.id, descricao: p.descricao, quantidade: 1, unidade: p.unidade || "UN" }
+                     : { produto_id: null, descricao: texto.slice(0, 120), quantidade: 1, unidade: "UN" });
+      desenhar();
+    };
+    const salvar = async () => {
+      guardarCampos();
+      const r = await post("/api/listas", { id: lista ? l.id : undefined, nome: l.nome, fornecedor_id: l.fornecedor_id, telefone: l.telefone,
+        observacoes: l.observacoes, itens: l.itens });
+      lista = await api("/api/listas?id=" + (lista ? l.id : r.id)); Object.assign(l, lista);
+      return l.id;
+    };
+    function ligar() {
+      const erro = corpo.querySelector("#lErro");
+      const tenta = (fn) => async () => { erro.textContent = ""; try { await fn(); } catch (e) { erro.textContent = e.message; } };
+      corpo.querySelectorAll("[data-tira]").forEach((b) => b.onclick = () => { guardarCampos(); l.itens.splice(Number(b.dataset.tira), 1); desenhar(); });
+      const busca = corpo.querySelector("#lBusca");
+      if (busca) {
+        busca.oninput = () => {
+          const t = semAcento(busca.value.trim());
+          corpo.querySelector("#lSug").innerHTML = t.length < 2 ? "" : produtos.filter((p) => semAcento(p.descricao).includes(t) || semAcento(p.codigo).includes(t))
+            .slice(0, 30).map((p) => `<option value="${esc(p.descricao)}">${esc(p.codigo)}</option>`).join("");
+        };
+        corpo.querySelector("#lAdd").onclick = () => {
+          const t = busca.value.trim(); if (!t) return;
+          por(produtos.find((p) => p.descricao === t || String(p.codigo) === t || String(p.codigo_barras || "") === t), t);
+        };
+        busca.onkeydown = (e) => { if (e.key === "Enter") corpo.querySelector("#lAdd").click(); };
+        corpo.querySelector("#lLer").onclick = () => {  // lê vários seguidos; ao terminar a câmera, volta para esta lista
+          guardarCampos();
+          aoFecharFolha = null;
+          lerCodigo((codigo) => {
+            const p = produtos.find((x) => String(x.codigo_barras || "") === codigo || String(x.codigo) === codigo);
+            if (!p) return false;
+            if (!l.itens.some((i) => i.produto_id === p.id)) l.itens.push({ produto_id: p.id, descricao: p.descricao, quantidade: 1, unidade: p.unidade || "UN" });
+            avisar("Na lista: " + p.descricao); return true;
+          }, () => fichaLista(lista, l));
+        };
+      }
+      const sv = corpo.querySelector("#lSalvar");
+      if (sv) sv.onclick = tenta(async () => { await salvar(); avisar("Lista salva."); desenhar(); });
+      const zap = corpo.querySelector("#lZap");
+      if (zap) zap.onclick = tenta(async () => {
+        if (editar) await salvar();
+        const r = await api("/api/listas/whatsapp?id=" + l.id);
+        window.open(r.link, "_blank");
+        if (editar && !l.enviada && confirm("Marcar a lista como enviada?")) { await post("/api/listas/enviada", { id: l.id, enviada: true }); Object.assign(l, await api("/api/listas?id=" + l.id)); }
+        desenhar();
+      });
+      const env = corpo.querySelector("#lEnv");
+      if (env) env.onclick = tenta(async () => {
+        await post("/api/listas/enviada", { id: l.id, enviada: !l.enviada }); Object.assign(l, await api("/api/listas?id=" + l.id));
+        avisar(l.enviada ? "Marcada como enviada." : "Marcada como não enviada."); desenhar();
+      });
+      const exc = corpo.querySelector("#lExc");
+      if (exc) exc.onclick = tenta(async () => {
+        if (!confirm(`Excluir a lista "${l.nome}"? Não dá para desfazer.`)) return;
+        await post("/api/listas/excluir", { id: l.id }); fecharFolha(); avisar("Lista excluída."); if (abaAtual === "listas") telaListas();
+      });
+    }
+    desenhar();
+  });
+  aoFecharFolha = () => { if (abaAtual === "listas") telaListas(); };
+}
+
+/* ---------- Acesso remoto pelo RustDesk (só administrador) ---------- */
+async function telaRemoto() {
+  carregando();
+  let lista;
+  try { lista = (await api("/api/impressoras")).computadores; } catch (e) { falhou(e); return; }
+  $("conteudo").innerHTML = `<p class="sub">Escolha o computador. Ele abre o OpenSAC Assist e manda para cá o ID e uma senha nova, que vale 2 horas.
+      Quem estiver no computador vê um aviso. O OpenSAC Assist vem no instalador do OpenSAC. Quando o computador responder, o app RustDesk abre sozinho já com o ID e a senha.</p>
+    <div class="lista">${lista.map((c, n) => `<button class="item" data-pc="${n}"><div class="meio">
+      <div class="titulo">${esc(c.computador)}</div><div class="sub">${c.servidor ? "Servidor" : "Terminal com o OpenSAC aberto"}</div></div>
+      <span aria-hidden="true">›</span></button>`).join("")}</div>
+    <p class="sub">Aparecem o servidor e os terminais ligados com o OpenSAC aberto.</p><div id="remotoRes" aria-live="polite"></div>`;
+  $("conteudo").querySelectorAll("[data-pc]").forEach((b) => b.onclick = () => pedirRemoto(lista[Number(b.dataset.pc)].computador));
+}
+function abrirRustdesk(link) {
+  // Abre o app RustDesk já com o ID e a senha. Se a página continuar visível, o app não abriu: mostra onde instalar.
+  let saiu = false;
+  const viu = () => { if (document.hidden) saiu = true; };
+  document.addEventListener("visibilitychange", viu);
+  location.href = link;
+  setTimeout(() => { document.removeEventListener("visibilitychange", viu); const d = $("remotoDica"); if (d && !saiu) d.hidden = false; }, 2500);
+}
+async function pedirRemoto(computador) {
+  const res = $("remotoRes");
+  $("conteudo").querySelectorAll("[data-pc]").forEach((x) => { x.disabled = true; });
+  res.innerHTML = `<p class="vazio">Pedindo a <b>${esc(computador)}</b> para abrir o OpenSAC Assist…</p>`;
+  try {
+    const r = await post("/api/remoto/pedir", { computador });
+    let s;
+    for (let n = 0; n < 40; n++) {  // o terminal confere a cada 10 segundos
+      await new Promise((ok) => setTimeout(ok, 2500));
+      s = await api("/api/remoto/situacao?id=" + r.id);
+      if (s.situacao !== "pendente") break;
+    }
+    if (s.situacao === "pendente") res.innerHTML = '<p class="erro">O computador ainda não respondeu. Ele está ligado e com o OpenSAC aberto?</p>';
+    else if (!s.rustdesk_id) res.innerHTML = `<p class="erro">${esc(s.erro || "Não deu certo.")}</p>`;
+    else {
+      // Link do próprio RustDesk (celular ou computador): já entra com o ID e a senha que o computador mandou
+      const link = "rustdesk://connect/" + encodeURIComponent(String(s.rustdesk_id).replace(/\s+/g, "")) + (s.senha ? "?password=" + encodeURIComponent(s.senha) : "");
+      res.innerHTML = `<div class="destaque"><div class="rotulo">ID do OpenSAC Assist</div><div class="titulo" style="font-size:1.6em;user-select:all">${esc(s.rustdesk_id)}</div>
+        ${s.senha ? `<div class="rotulo">Senha (vale até ${new Date(s.valida_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})</div>
+        <div class="titulo" style="font-size:1.4em;user-select:all">${esc(s.senha)}</div>` : ""}</div>
+        ${s.erro ? `<p class="sub">${esc(s.erro)}</p>` : ""}
+        <a class="botao" href="${link}" style="margin-top:12px">Abrir o RustDesk e conectar</a>
+        <button class="botao sec" id="remotoCopiar" style="margin-top:8px">Copiar ID e senha</button>`;
+      res.insertAdjacentHTML("beforeend", '<p class="sub" id="remotoDica" hidden style="margin-top:12px">O RustDesk não abriu? Instale o app (é grátis) e toque em “Conectar” de novo: '
+        + '<a href="https://play.google.com/store/apps/details?id=com.carriez.flutter_hbb" target="_blank" rel="noopener">Android</a> · '
+        + '<a href="https://apps.apple.com/app/rustdesk-remote-desktop/id1581225015" target="_blank" rel="noopener">iPhone</a> · '
+        + '<a href="https://rustdesk.com/download" target="_blank" rel="noopener">computador</a>.</p>');
+      abrirRustdesk(link);
+      res.querySelector("a.botao").onclick = (ev) => { ev.preventDefault(); abrirRustdesk(link); };
+      $("remotoCopiar").onclick = () => navigator.clipboard.writeText(`ID: ${s.rustdesk_id}${s.senha ? "\nSenha: " + s.senha : ""}`)
+        .then(() => avisar("Copiado.")).catch(() => avisar("Não deu para copiar: anote o ID e a senha."));
+    }
+  } catch (e) { res.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  $("conteudo").querySelectorAll("[data-pc]").forEach((x) => { x.disabled = false; });
+}
+
+/* ---------- Usuários e horário de acesso (só administrador) ---------- */
+const DIAS_CURTO = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+async function telaUsuarios() {
+  carregando();
+  try {
+    const { usuarios } = await api("/api/usuarios");
+    $("conteudo").innerHTML = `<p class="sub">Toque no usuário para alterar, trocar a senha, escolher os horários do app e liberar fora do horário.</p>
+      <button class="botao" id="usNovo" style="margin-bottom:10px">Novo usuário</button>
+      <div class="lista">${usuarios.map((u) => `<button class="item" data-u="${esc(u.login)}"><div class="meio">
+        <div class="titulo">${esc(u.nome || u.login)}</div><div class="sub">${esc(u.login)} · ${esc(u.papel)}${u.ativo ? "" : " · desativado"}</div></div>
+        <span aria-hidden="true">›</span></button>`).join("")}</div>`;
+    $("usNovo").onclick = () => fichaUsuario(null);
+    $("conteudo").querySelectorAll("[data-u]").forEach((b) => b.onclick = () =>
+      fichaAcesso(usuarios.find((u) => u.login === b.dataset.u)));
+  } catch (e) { falhou(e); }
+}
+function fichaAcesso(u) {
+  let relogio = null;
+  abrirFolha(u.nome || u.login, '<p class="vazio">Carregando…</p>', async (f) => {
+    const corpo = f.querySelector(".corpo");
+    const pararRelogio = () => { if (relogio) clearInterval(relogio); relogio = null; };
+    const obs = new MutationObserver(() => { if (!document.body.contains(f)) { pararRelogio(); obs.disconnect(); } });
+    obs.observe($("camadaFolha"), { childList: true });
+    let sit, minutos = 30, faixas;
+    const carregar = async () => {
+      sit = await api("/api/acesso?login=" + encodeURIComponent(u.login));
+      faixas = sit.horarios.map((h) => ({ ...h }));
+      desenhar();
+    };
+    const estado = () => {
+      if (u.papel === "admin") return '<div class="tag">Administrador: nunca é bloqueado</div>';
+      if (sit.liberado_ate) return `<div class="destaque"><div class="rotulo">Liberado pelo administrador</div>
+        <div class="valor num" id="aConta">--:--</div><div class="detalhe">até ${sit.liberado_ate.slice(11, 16)}</div></div>`;
+      if (!sit.restrito) return '<p class="sub">Sem horário marcado: pode usar o app a qualquer hora.</p>';
+      return sit.no_horario ? '<span class="tag">Dentro do horário agora</span>'
+        : `<span class="tag erro">Bloqueado agora</span> <span class="sub">${sit.proximo ? "volta " + esc(sit.proximo) : ""}</span>`;
+    };
+    const desenhar = () => {
+      pararRelogio();
+      corpo.innerHTML = `<button class="botao sec" id="aAlterar" style="margin-bottom:12px">Alterar, trocar senha ou excluir</button>${estado()}
+        ${u.papel === "admin" ? "" : `
+        <h2>Liberar fora do horário</h2>
+        <div class="duas" style="align-items:center"><div class="qtd" style="justify-content:center">
+          <button id="aMenos" aria-label="Menos 5 minutos">−</button><span class="num grande" id="aMin">${minutos}</span>
+          <button id="aMais" aria-label="Mais 5 minutos">+</button></div><span class="sub">minutos</span></div>
+        <div class="chips">${[15, 30, 60, 120, 240].map((m) => `<button data-min="${m}" aria-pressed="${minutos === m}">${m < 60 ? m + " min" : m / 60 + " h"}</button>`).join("")}</div>
+        <div class="pilha"><button class="botao" id="aLiberar">${sit.liberado_ate ? "Trocar a liberação para " : "Liberar por "}${minutos} min</button>
+          ${sit.liberado_ate ? '<button class="botao sec" id="aEncerrar" style="color:var(--erro)">Encerrar liberação agora</button>' : ""}</div>`}
+        <h2>Horários permitidos no app</h2>
+        <p class="sub">Sem nenhuma faixa = pode a qualquer hora. Vale só no app; no computador nada muda.</p>
+        <div class="lista">${DIAS_CURTO.map((d, i) => `<div class="item" style="flex-wrap:wrap;align-items:flex-start">
+          <b style="width:42px;padding-top:12px">${d}</b><div class="meio">${faixas.map((fx, k) => fx.dia !== i ? "" : `
+            <div class="linha-acoes" style="margin:0 0 6px;align-items:center"><input class="campo-ent num" type="time" data-k="${k}" data-c="inicio" value="${esc(fx.inicio)}">
+            <span>às</span><input class="campo-ent num" type="time" data-k="${k}" data-c="fim" value="${esc(fx.fim === "24:00" ? "23:59" : fx.fim)}">
+            <button class="quadrado" data-tirar="${k}" aria-label="Tirar faixa">×</button></div>`).join("") || '<p class="sub" style="margin:12px 0 4px">Bloqueado o dia todo</p>'}
+            <button class="add" style="font-size:15px;padding:0 12px" data-dia="${i}">+ faixa</button></div></div>`).join("")}</div>
+        <div class="pilha"><button class="botao sec" id="aCopiar">Copiar segunda para terça a sábado</button>
+          <button class="botao sec" id="aLimpar">Sem restrição (apagar todos)</button></div>
+        <div class="erro" id="aErro" role="alert"></div>
+        <button class="botao" id="aSalvar" style="position:sticky;bottom:0;margin-top:10px">Salvar horários</button>`;
+      const erro = (e) => { f.querySelector("#aErro").textContent = e.message; };
+      f.querySelector("#aAlterar").onclick = () => fichaUsuario(u);
+      if (sit.liberado_ate) {
+        const fim = new Date(sit.liberado_ate).getTime();
+        const tic = () => {
+          const resta = Math.max(0, Math.round((fim - Date.now()) / 1000));
+          const el = f.querySelector("#aConta");
+          if (el) el.textContent = `${String(Math.floor(resta / 3600)).padStart(1, "0")}:${String(Math.floor(resta / 60) % 60).padStart(2, "0")}:${String(resta % 60).padStart(2, "0")}`;
+          if (!resta) carregar().catch(erro);
+        };
+        tic(); relogio = setInterval(tic, 1000);
+      }
+      if (u.papel !== "admin") {
+        const mudar = (m) => { minutos = Math.max(5, Math.min(1440, m)); desenhar(); };
+        f.querySelector("#aMenos").onclick = () => mudar(minutos - 5);
+        f.querySelector("#aMais").onclick = () => mudar(minutos + 5);
+        f.querySelectorAll("[data-min]").forEach((b) => b.onclick = () => mudar(Number(b.dataset.min)));
+        f.querySelector("#aLiberar").onclick = async () => {
+          try { sit = await post("/api/acesso/liberar", { login: u.login, minutos }); avisar(`${u.login} liberado por ${minutos} min.`); desenhar(); }
+          catch (e) { erro(e); }
+        };
+        const enc = f.querySelector("#aEncerrar");
+        if (enc) enc.onclick = async () => {
+          try { sit = await post("/api/acesso/encerrar", { login: u.login }); avisar("Liberação encerrada: o acesso foi cortado."); desenhar(); }
+          catch (e) { erro(e); }
+        };
+      }
+      f.querySelectorAll("[data-k]").forEach((c) => c.onchange = () => { faixas[c.dataset.k][c.dataset.c] = c.value; });
+      f.querySelectorAll("[data-tirar]").forEach((b) => b.onclick = () => { faixas.splice(Number(b.dataset.tirar), 1); desenhar(); });
+      f.querySelectorAll("[data-dia]").forEach((b) => b.onclick = () => {
+        const dia = Number(b.dataset.dia), doDia = faixas.filter((x) => x.dia === dia);
+        const ultimo = doDia.length ? doDia[doDia.length - 1].fim : "07:00";
+        const [h, m] = ultimo.split(":").map(Number), fimH = Math.min(23, h + 4);
+        faixas.push({ dia, inicio: ultimo, fim: `${String(fimH).padStart(2, "0")}:${String(fimH === 23 ? 59 : m).padStart(2, "0")}` });
+        desenhar();
+      });
+      f.querySelector("#aCopiar").onclick = () => {
+        const seg = faixas.filter((x) => x.dia === 0);
+        faixas = faixas.filter((x) => x.dia === 0 || x.dia === 6);
+        for (let d = 1; d <= 5; d++) seg.forEach((x) => faixas.push({ dia: d, inicio: x.inicio, fim: x.fim }));
+        desenhar();
+      };
+      f.querySelector("#aLimpar").onclick = () => { faixas = []; desenhar(); };
+      f.querySelector("#aSalvar").onclick = async () => {
+        try { sit = await comSenha("/api/acesso/horarios", { login: u.login, horarios: faixas }, "Salvar os horários de " + u.login + ".");
+              faixas = sit.horarios.map((h) => ({ ...h })); avisar("Horários salvos."); desenhar(); }
+        catch (e) { if (!e.cancelado) erro(e); }
+      };
+    };
+    try { await carregar(); } catch (e) { corpo.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  });
+}
+
+/* ---------- Configurações (só quem pode configurar) ---------- */
+const CONTAS_PIX = [["", "Automática (quando só há uma conta ativa)"]];  // completada ao abrir a tela
+const LAYOUTS = { cupom: [], recibo: [], carne: [], promissoria: [] };  // modelos desenhados no Editor de layouts do computador, preenchidos ao abrir a tela
+const GRUPOS_CONFIG = [
+  ["Empresa", [["empresa_nome", "Nome da empresa"], ["empresa_documento", "CNPJ / CPF"], ["empresa_ie", "Inscrição estadual"],
+    ["empresa_endereco", "Endereço"], ["empresa_telefone", "Telefone"], ["empresa_email", "E-mail"]]],
+  ["Vendas", [["venda_exige_vendedor", "Exigir vendedor na venda"], ["venda_sem_estoque", "Vender sem estoque"],
+    ["venda_imprimir_ao_concluir", "Imprimir ao concluir"], ["pdv_imprimir_ao_concluir", "Imprimir ao concluir no PDV"], ["venda_alterar_preco", "Permitir mudar o preço na venda"],
+    ["venda_preco_zerado", "Aceitar item com preço zero"], ["venda_alterar_data", "Permitir mudar a data da venda"], ["devolucao_alterar_data", "Permitir mudar a data da devolução"], ["devolucao_atualizar_data", "Devolução guardada fica com a data do dia ao concluir"],
+    ["venda_bloquear_desc_promo", "Bloquear desconto em produto na promoção"], ["venda_estornar_com_devolucao", "Permitir estornar venda que tem devolução"],
+    ["venda_desconto_maximo", "Desconto máximo por item (%)"],
+    ["pagamento_dividido", "Pagamento em várias formas", [["livre", "Livre (vários crediários, outro cliente)"], ["original", "Igual ao original (um a prazo)"], ["uma", "Só uma forma por venda"]]],
+    ["venda_nova_apos_concluir", "Abrir outra venda ao concluir"], ["venda_leitor_automatico", "Leitor de código adiciona em qualquer campo"],
+    ["venda_atualizar_data", "Venda guardada fica com a data do dia ao concluir"], ["venda_alterar_comissao", "Permitir mudar a comissão do item"],
+    ["venda_alterar_st_icms", "Permitir mudar ST e ICMS do item"], ["orcamento_preco_zerado", "Aceitar preço zero no orçamento"],
+    ["venda_dados_cheque", "Venda no cheque pede os dados do cheque"], ["casas_preco", "Casas decimais do preço (2 a 4)"], ["casas_custo", "Casas decimais do custo (2 a 4)"],
+    ["markup_tipo", "Tipo de markup", [["multiplicador", "Multiplicador (custo × 1,40)"], ["percentual", "Percentagem (custo + 40%)"]]],
+    ["markup_ao_mudar_custo", "Ao mudar o custo no produto (computador)", [["perguntar", "Perguntar"], ["preco", "Recalcular o preço de venda"], ["markup", "Recalcular só o markup"]]],
+    ["venda_aviso_cliente_concluir", "Aviso do cliente ao concluir a venda"], ["venda_aviso_cliente_imprimir", "Aviso do cliente ao imprimir a venda"],
+    ["orcamento_aviso_cliente_imprimir", "Aviso do cliente ao imprimir o orçamento"],
+    ["casas_desconto", "Casas decimais do desconto (2 a 4)"], ["lista_unidades", "Unidades (separadas por vírgula)"], ["produto_unidade_da_lista", "Unidade do produto só da lista (desligado = digita livre, como no original)"],
+    ["produto_obrigatorios", "Produto: Comissão, Fabricante e Grupo obrigatórios (como no original)"],
+    ["balanca_formato", "Etiqueta de balança (começa com 2)", [["desligado", "Desligado"], ["peso", "Traz o peso"], ["valor", "Traz o valor"]]],
+    ["promocoes_excluir_vencidas", "Apagar promoções vencidas"], ["conferencia_quantidade", "Conferência de mercadoria: permitir digitar a quantidade"],
+    ["venda_titulo", "Título impresso da venda"], ["venda_rodape", "Rodapé da venda"], ["venda_rodape_bobina", "Rodapé da venda (bobina)"], ["venda_rodape_html", "Rodapé da venda (HTML)"],
+    ["orcamento_titulo", "Título impresso do orçamento"], ["orcamento_rodape", "Rodapé do orçamento"], ["orcamento_rodape_bobina", "Rodapé do orçamento (bobina)"], ["orcamento_rodape_html", "Rodapé do orçamento (HTML)"]]],
+  ["Impressão", [["pedido_layout", "Modelo do pedido", LAYOUTS.cupom], ["recibo_layout", "Modelo do recibo", LAYOUTS.recibo], ["carne_layout", "Modelo do carnê", LAYOUTS.carne], ["promissoria_layout", "Modelo da promissória", LAYOUTS.promissoria],
+    ["pedido_papel", "Papel do pedido", [["bobina80", "Bobina 80 mm"], ["bobina58", "Bobina 58 mm"], ["a4", "Folha A4"], ["meia", "Meia folha"]]],
+    ["recibo_papel", "Papel do recibo", [["bobina80", "Bobina 80 mm"], ["bobina58", "Bobina 58 mm"], ["a4", "Folha A4"], ["meia", "Meia folha"]]],
+    ["impressao_margem_mm", "Margem das folhas (mm)"], ["moeda_singular", "Moeda no singular (por extenso)"], ["moeda_plural", "Moeda no plural"]]],
+  ["Cadastros e relatórios", [["cliente_codigo_min", "Código de cliente: de (0 = sem faixa)"], ["cliente_codigo_max", "Código de cliente: até"],
+    ["pessoa_exige_documento", "Exigir CPF/CNPJ no cadastro de pessoas"], ["pessoa_unificar_diferentes", "Desbloqueio: unificar cadastros com nome, nome usual ou endereço diferentes"], ["textos_limite_original", "Limitar textos ao tamanho do original"], ["textos_maiusculos", "Gravar textos em maiúsculas (como no original)"], ["compra_frete_automatico", "Nossa opção: concluir a compra já lança o frete à parte como conta a pagar"], ["produto_sem_vinculo_para_todos", "Desbloqueio: produto sem vendedor ligado aparece para todos os vendedores"], ["compra_custo_ultima", "Desbloqueio: custo da última compra, sem custo médio"], ["venda_agrupar_itens", "Agrupar itens repetidos ao imprimir o pedido"], ["orcamento_agrupar_itens", "Agrupar itens repetidos ao imprimir o orçamento"], ["compra_atualizar_preco_venda", "Compra atualiza o preço de venda (mesma margem)"], ["compra_preco_zerado", "Aceitar item de compra com preço zero"],
+    ["relatorio_tabelas_sem_limite", "Tabela de preços: comparar mais de 5 tabelas"], ["relatorio_limitar", "Limitar linhas dos relatórios (PC fraco)"], ["relatorio_max_linhas", "Máximo de linhas"]]],
+  ["Caixa", [["caixa_obrigatorio", "Só vender com o caixa aberto"], ["caixa_troco_padrao", "Troco inicial padrão"]]],
+  ["Crediário", [["juros_padrao", "Juros ao mês (%)"], ["crediario_parcelas", "Parcelas que já vêm na tela"],
+    ["crediario_prazo_inicial", "Dias até a 1ª parcela"], ["crediario_intervalo", "Dias entre parcelas"],
+    ["crediario_bloquear_limite", "Bloquear acima do limite de crédito"], ["crediario_bloquear_atraso", "Bloquear cliente com conta atrasada"], ["crediario_atraso_max", "Atraso máximo em dias (0 = qualquer atraso)"],
+    ["crediario_dia_fixo", "Vencer sempre no dia do mês (0 = por intervalo)"], ["crediario_mesmo_dia", "Nossa opção: 30 e 30 vence no mesmo dia do mês"],
+    ["pagar_data_futura", "Contas a pagar: aceitar data futura"],
+    ["crediario_alterar_data_receb", "Permitir mudar a data do recebimento"], ["crediario_alterar", "Vendedor pode mudar as parcelas"],
+    ["crediario_mostrar_situacao", "Mostrar limite e valor em aberto do cliente"], ["crediario_verificar_orcamento", "Avisar a situação do cliente no orçamento"],
+    ["crediario_verificar_pedido", "Avisar a situação do cliente no pedido"]]],
+  ["Cartões e PIX", [["taxa_debito", "Acréscimo ao cliente no débito (%)"], ["taxa_credito", "Acréscimo ao cliente no crédito (%)"], ["taxa_pix", "Acréscimo ao cliente no PIX (%)"],
+    ["cartao_dias_debito", "Dias para cair o débito"], ["cartao_dias_credito", "Dias para cair o crédito"],
+    ["pix_chave", "Chave PIX"], ["pix_nome", "Nome no PIX"], ["pix_cidade", "Cidade no PIX"],
+    ["pix_conta_id", "Conta que recebe PIX, depósito e transferência", CONTAS_PIX],
+    ["cartao_por_bandeira", "Taxa e prazo diferentes para cada bandeira (Visa, Master…)"], ["cartao_taxa_op_debito", "Taxa da maquininha no débito (%)"],
+    ["cartao_taxa_op_credito", "Taxa da maquininha no crédito (%)"]]],
+  ["Notificações", [["notificacao_hora_resumo", "Hora do aviso “Contas do dia” (HH:MM)"]]],
+  ["Backup", [["backup_automatico", "Backup automático diário"], ["backup_hora", "Hora do backup (HH:MM)"],
+    ["backup_manter", "Quantas cópias guardar"], ["backup_sugerir_ao_sair", "Sugerir backup ao sair"], ["backup_criptografado", "Backup com senha (guarde a senha antes, em Ferramentas)"],
+    ["backup_pasta", "Pasta do backup no servidor (vazio = ao lado do banco)"]]],
+  ["Boleto", [["boleto_local_pagamento", "Local de pagamento"], ["boleto_especie", "Espécie (DM, NP…)"], ["boleto_aceite", "Aceite (S/N)"],
+    ["boleto_instrucao1", "Instrução 1"], ["boleto_instrucao2", "Instrução 2"], ["boleto_instrucao3", "Instrução 3"],
+    ["boleto_modelo", "Modelo", [["folha", "Folha completa"], ["preimpresso", "Papel do banco (só os dados)"]]],
+    ["boleto_instrucao4", "Instrução de juros", [["juro_mora", "Juros de x% ao mês"], ["mora_diaria", "Mora diária em R$"], ["nenhuma", "Não imprimir"]]],
+    ["boleto_obs_venda", "Observação da venda no boleto", [["sempre", "Sempre"], ["perguntar", "Perguntar"], ["nao", "Não"]]], ["boleto_moeda", "Moeda"]]],
+];
+async function telaConfig() {
+  carregando();
+  try {
+    const cfg = await api("/api/configuracoes");
+    const [contas, layouts] = await Promise.all([api("/api/bancario/contas?ativas=1").catch(() => []), api("/api/layouts").catch(() => ({}))]);
+    for (const [k, l] of Object.entries(LAYOUTS)) l.splice(0, l.length, ["", "Modelo padrão"], ...Object.entries(layouts).filter(([, x]) => x.tipo === k).map(([n]) => [esc(n), esc(n)]));
+    CONTAS_PIX.splice(1, CONTAS_PIX.length, ...contas.map((c) => [String(c.id), c.nome]));
+    const liga = (v) => v === "1" || v === 1 || v === true;
+    // campo de número (taxa, dias, parcelas…) é sempre para digitar, mesmo valendo 0 ou 1; só os de liga/desliga viram caixinha
+    const NUMERO = /taxa_|dias|desconto_maximo|casas_|codigo_m|max_linhas|margem|manter|troco|juros|parcelas|prazo|intervalo|atraso_max|dia_fixo/;
+    const ehLiga = (k, v) => !NUMERO.test(k) && (v === "0" || v === "1");
+    const NOTAS = { "Cartões e PIX": "Acréscimo: quanto a mais o cliente paga na venda. Taxa da maquininha: quanto a operadora desconta da loja (não muda o preço). "
+      + "Se cada bandeira tem taxa e prazo diferentes, ligue a opção abaixo e ajuste em “Bandeiras do cartão”.", Backup: "Cópia do banco feita no computador servidor, na pasta escolhida lá. Nada fica guardado neste celular." };
+    const extra = { "Cartões e PIX": '<button class="botao sec" id="cfgBandeiras" style="margin:10px 0">Bandeiras do cartão (Visa, Master…)</button>', Backup: pode("configuracoes:editar") ? '<button class="botao sec" id="cfgBackup" style="margin:10px 0">Fazer backup agora (no servidor)</button>' + (liga(cfg.backup_tecnobyte) ? '<button class="botao sec" id="cfgBackupCompleto" style="margin:0 0 10px">Backup completo: OpenSAC e Tecnobyte</button>' : "") + '<p class="sub" id="cfgBackupInfo"></p>' : "" };
+    $("conteudo").innerHTML = (semServidor() ? '<p class="sub">As configurações desta loja. A cor e a letra ficam em Aparência.</p>' : '<p class="sub">Estas são as configurações do servidor da loja: valem para todos os computadores e celulares, '
+      + 'iguais às Configurações gerais do programa no computador. O que é só deste celular fica em Aparência.</p>')
+      + GRUPOS_CONFIG.filter(([t]) => !(semServidor() && t === "Backup")).map(([titulo, itens]) => `<h2>${titulo}</h2>${NOTAS[titulo] ? `<p class="sub">${NOTAS[titulo]}</p>` : ""}<div class="lista" style="padding:2px 14px 12px">` +
+      itens.filter(([k]) => k in cfg).map(([k, r, opcoes]) => opcoes
+        ? `<label class="campo" for="cfg_${k}">${r}</label><select class="campo-ent" id="cfg_${k}" data-cfg="${k}">${opcoes.map(([v, t]) =>
+            `<option value="${v}" ${String(cfg[k]) === v ? "selected" : ""}>${t}</option>`).join("")}</select>`
+        : ehLiga(k, cfg[k])
+        ? `<label class="marca-check" style="justify-content:space-between;color:var(--tinta);margin:10px 0"><span>${r}</span>
+            <input type="checkbox" data-cfg="${k}" ${liga(cfg[k]) ? "checked" : ""}></label>`
+        : `<label class="campo" for="cfg_${k}">${r}</label><input class="campo-ent" id="cfg_${k}" data-cfg="${k}" value="${esc(cfg[k])}"${NUMERO.test(k) ? ' inputmode="decimal"' : ""}>`).join("") + (extra[titulo] || "") + "</div>").join("")
+      + `<p class="sub">Senha do backup, logo e ligação com o Tecnobyte ficam em Ferramentas. Desenhar modelos de impressão é no programa do computador.</p><div class="erro" id="cfgErro" role="alert"></div>
+      ${pode("configuracoes:editar") ? '<button class="botao" id="cfgSalvar" style="position:sticky;bottom:calc(var(--barra) + env(safe-area-inset-bottom) + 10px)">Salvar configurações</button>' : '<p class="sub">Você pode ver, mas não mudar.</p>'}`;
+    if (!pode("configuracoes:editar")) $("conteudo").querySelectorAll("[data-cfg]").forEach((c) => { c.disabled = true; });
+    if ($("cfgBandeiras")) $("cfgBandeiras").onclick = folhaBandeiras;
+    const bk = $("cfgBackup");
+    if (bk) {
+      api("/api/backup/situacao").then((s) => { $("cfgBackupInfo").textContent = s && s.ultimo ? "Último backup: " + (s.ultimo.quando || s.ultimo.data || s.ultimo) : ""; }).catch(() => {});
+      bk.onclick = async () => {
+        bk.disabled = true; bk.textContent = "Fazendo o backup no servidor…";
+        try { const r = await post("/api/backup", {}); avisar("Backup feito no servidor."); $("cfgBackupInfo").textContent = "Arquivo: " + r.arquivo; }
+        catch (e) { $("cfgErro").textContent = e.message; }
+        bk.disabled = false; bk.textContent = "Fazer backup agora (no servidor)";
+      };
+    }
+    const bc = $("cfgBackupCompleto");
+    if (bc) {
+      const nome = bc.textContent, info = $("cfgBackupInfo");
+      const olhar = async () => {
+        if (!bc.isConnected) return;  // saiu da tela: o servidor continua sozinho
+        const s = await api("/api/backup/andamento").catch(() => null);
+        if (!s || s.andamento) { setTimeout(olhar, 8000); return; }
+        bc.disabled = false; bc.textContent = nome;
+        info.textContent = s.erro || (s.arquivo ? "Backup completo feito: " + s.arquivo : "");
+      };
+      const esperar = () => { bc.disabled = true; bc.textContent = "Fazendo o backup completo…"; info.textContent = "Leva alguns minutos. Pode sair desta tela; não desligue o servidor."; setTimeout(olhar, 3000); };
+      api("/api/backup/andamento").then((s) => { if (s && s.andamento) esperar(); }).catch(() => {});
+      bc.onclick = async () => {
+        $("cfgErro").textContent = "";
+        try { await post("/api/backup", { completo: true }); esperar(); } catch (e) { $("cfgErro").textContent = e.message; }
+      };
+    }
+    const salvar = $("cfgSalvar");
+    if (salvar) salvar.onclick = async () => {
+      const mudou = {};
+      $("conteudo").querySelectorAll("[data-cfg]").forEach((c) => {
+        const v = c.type === "checkbox" ? (c.checked ? "1" : "0") : c.value.trim();
+        if (String(cfg[c.dataset.cfg]) !== v) mudou[c.dataset.cfg] = v;
+      });
+      if (!Object.keys(mudou).length) { avisar("Nada mudou."); return; }
+      const n = Object.keys(mudou).length;
+      try { await comSenha("/api/configuracoes", mudou, n === 1 ? "Salvar 1 configuração mudada." : `Salvar ${n} configurações mudadas.`);
+            avisar("Configurações salvas."); telaConfig(); }
+      catch (e) { if (!e.cancelado) $("cfgErro").textContent = e.message; }
+    };
+  } catch (e) { falhou(e); }
+}
+
+/* ---------- folha de baixo ---------- */
+let folhaNoHistorico = false, aoFecharFolha = null;
+function abrirFolha(titulo, html, depois) {
+  if (aoFecharFolha) { const f = aoFecharFolha; aoFecharFolha = null; f(); }
+  $("camadaFolha").innerHTML = `<div class="veu"></div><div class="folha" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+    <div class="topo-folha"><div class="puxador"></div><div class="linha-titulo"><h3>${esc(titulo)}</h3>
+    <button class="fechar-folha" aria-label="Fechar">✕</button></div></div><div class="corpo">${html}</div></div>`;
+  const camada = $("camadaFolha"), folha = camada.querySelector(".folha");
+  camada.querySelector(".veu").addEventListener("click", fecharFolha);
+  camada.querySelector(".fechar-folha").addEventListener("click", fecharFolha);
+  // o campo tocado vai para o meio da janela, longe do botão fixo de baixo (e do teclado do celular)
+  folha.addEventListener("focusin", (e) => {
+    if (e.target.matches("input,select,textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+  });
+  // arrastar o topo para baixo fecha
+  const topo = camada.querySelector(".topo-folha");
+  let inicioY = null, desceu = 0;
+  topo.addEventListener("touchstart", (e) => { inicioY = e.touches[0].clientY; desceu = 0; folha.style.transition = "none"; }, { passive: true });
+  topo.addEventListener("touchmove", (e) => {
+    if (inicioY == null) return;
+    desceu = Math.max(0, e.touches[0].clientY - inicioY); folha.style.transform = `translateY(${desceu}px)`;
+  }, { passive: true });
+  topo.addEventListener("touchend", () => {
+    folha.style.transition = "transform .15s ease-out";
+    if (desceu > 90) fecharFolha(); else folha.style.transform = "";
+    inicioY = null;
+  });
+  // botão Voltar do celular fecha a janela em vez de sair do app
+  // uma entrada no histórico: o Voltar do celular fecha a janela (fechar pelo ✕ não mexe no histórico, sem corrida)
+  if (!(history.state && history.state.folha)) history.pushState({ folha: true }, "");
+  folhaNoHistorico = true;
+  if (depois) depois(folha);
+}
+function fecharFolha() {
+  if (aoFecharFolha) { const f = aoFecharFolha; aoFecharFolha = null; f(); }
+  $("camadaFolha").innerHTML = "";
+  folhaNoHistorico = false;
+}
+window.addEventListener("popstate", () => {
+  if (folhaNoHistorico) { folhaNoHistorico = false; if (aoFecharFolha) { const f = aoFecharFolha; aoFecharFolha = null; f(); } $("camadaFolha").innerHTML = ""; }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharFolha(); });
+
+const ICONE_BUSCA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+
+async function iniciarApp() {
+  $("telaLogin").hidden = true; $("telaBloqueio").hidden = true; $("telaApp").hidden = false;
+  $("seloTeste").hidden = !demo;
+  if (sozinho && !demo) {
+    $("conteudo").innerHTML = '<p class="vazio">Abrindo os dados deste aparelho…</p>';
+    try { await Motor.ligar(); } catch (e) { $("telaApp").hidden = true; telaEntrada(e.message); return; }
+    Principal.ligar().catch(() => {});
+  }
+  if (ponte && !demo) {
+    $("conteudo").innerHTML = '<p class="vazio">Procurando o aparelho principal…</p>';
+    try { await Terminal.ligar(); } catch (e) { prepararLogin(); return; }
+  }
+  await carregarEu();
+  if (!$("telaBloqueio").hidden) return;
+  atualizarCarrinho();
+  const pedida = location.hash.slice(1);  // aberto por um aviso: "#vendas", "#caixa"…
+  if (pedida) history.replaceState(history.state, "", location.pathname + location.search);
+  irPara(TELAS[pedida] ? pedida : "inicio");
+  if (eu.primeiros_passos && !pedida) primeirosPassos().catch(() => {});  // loja nova: pergunta uma vez só
+}
+if (location.hash.startsWith("#ponte=")) {  // veio pela câmera do celular, do QR Code do aparelho principal
+  const codigo = location.hash; history.replaceState(null, "", location.pathname);
+  if (confirm("Usar neste aparelho a loja do outro aparelho? O que já estiver guardado aqui continua aqui.") && !usarCodigo(codigo)) alert("Este código não está completo. Leia de novo.");
+}
+if (token) iniciarApp(); else prepararLogin();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+  // toque num aviso com o app aberto: vai para a tela do assunto
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    const t = e.data && e.data.irPara;
+    if (t && token && TELAS[t] && $("telaLogin").hidden) irPara(t);
+  });
+}
+</script>
+<script src="gestao.js"></script>
+<script src="mais.js"></script>
+<script src="ferramentas.js"></script>
+<script src="ajuda_app.js"></script>
+<script src="telagrande.js"></script>
+</body>
+</html>
