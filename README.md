@@ -19,6 +19,16 @@ Funciona no Windows e no celular, com os dados guardados no computador da loja.
 
 O OpenSAC não emite nota fiscal (NF-e ou NFC-e).
 
+## Baixar
+
+Os instaladores do Windows ficam na [página de versões](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/releases/latest):
+
+- `Preparar-o-computador.bat`: rode primeiro, para o antivírus não bloquear.
+- `OpenSAC-Setup.exe`: programa completo, para o servidor e os terminais.
+- `OpenSAC-Portatil-Setup.exe`: só para vender no notebook, fora da loja.
+
+Para instalar e usar é preciso a autorização do titular (veja [Licença](#licença)).
+
 ## Partes do programa
 
 | Pasta | O que é |
