@@ -1,10 +1,10 @@
-# Instaladores do OpenSAC 1.1.1
+# Instaladores do OpenSAC 1.1.2
 
 Antes de instalar, baixe e rode o **Preparar-o-computador.bat**: ele libera o OpenSAC no antivírus (no Defender, sozinho; no Panda e em outros, mostra o passo a passo).
 
 - **OpenSAC-Setup.exe**: programa completo. Escolha servidor ou terminal.
 - **OpenSAC-Portatil-Setup.exe**: só para vender no notebook, fora da loja.
-- **OpenSAC-1.1.1.opensac-atualizacao**: para quem já tem o OpenSAC instalado.
+- **OpenSAC-1.1.2.opensac-atualizacao**: para quem já tem o OpenSAC instalado.
 
 Nesta versão: vendas, devoluções, cheques, comissão e caixa conferidos de novo e corrigidos. A lista de pedido escolhe unidade, fardo ou caixa, o contato do fornecedor e o cabeçalho. Dá para excluir a empresa do computador (no programa de Backup) ou do aplicativo, com uma cópia guardada antes. Ícones diferentes para vender, vendas, a pagar e a receber.
 
