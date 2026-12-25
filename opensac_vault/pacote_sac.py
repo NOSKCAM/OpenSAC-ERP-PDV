@@ -14,6 +14,7 @@ import textwrap
 import zlib
 
 from opensac_core import configuracao, seguranca, servicos
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import texto_pagamento
 from opensac_vault import sac_comum as sc
 
@@ -187,7 +188,7 @@ def _listas(cur, con, produtos, vendedor) -> tuple[dict[int, dict], list[tuple]]
         dia = lista["criada"]
         for i in itens:
             if i["produto_id"] not in produtos:
-                linhas.append((dia, "LISTA", f"{lista['nome']}: {i['quantidade']:g} {i['unidade']} {i['descricao']}"))
+                linhas.append((dia, "LISTA", f"{lista['nome']}: {num_txt(i['quantidade'])} {i['unidade']} {i['descricao']}"))
         obs = " - ".join(x for x in (LISTA + lista["nome"], lista["fornecedor"], "ENVIADA" if lista["enviada"] else None) if x)
         pid = cur.inserir("PREVENDA", vendedor_id=vendedor(None), tabelapreco_id=1, dataemissao=sc.dia(dia), obs=obs)
         quantos: dict[str, float] = {}
@@ -204,7 +205,7 @@ def _listas(cur, con, produtos, vendedor) -> tuple[dict[int, dict], list[tuple]]
 def _historico(cur, con, extras: list[tuple]) -> int:
     """Refaz a conta “HISTORICO OPENSAC”. Valor zero em tudo: nenhum total de lá muda."""
     eventos = con.execute("SELECT quando, usuario, acao, detalhe FROM (SELECT * FROM auditoria ORDER BY id DESC LIMIT ?) ORDER BY id", (MAX_HISTORICO,)).fetchall()
-    embalagens = [(None, "EMBALAGEM", f"{r[0]}: {r[1]} COM {r[2]:g}" + (f" POR {r[3]:.2f}".replace(".", ",") if r[3] else "")) for r in con.execute(
+    embalagens = [(None, "EMBALAGEM", f"{r[0]}: {r[1]} COM {num_txt(r[2])}" + (f" POR {r[3]:.2f}".replace(".", ",") if r[3] else "")) for r in con.execute(
         "SELECT p.descricao, e.nome, e.fator, e.preco FROM embalagens e JOIN produtos p ON p.id = e.produto_id ORDER BY p.descricao, e.fator")]
     conta = cur.um("SELECT ID FROM CONTABANCO WHERE NOME = ?", (CONTA,))
     if not eventos and not embalagens and not extras and conta is None:

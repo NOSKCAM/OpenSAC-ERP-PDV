@@ -4,6 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Janela, Rolavel, montar_grade
 from opensac_terminal.telas.contas import _Dialogo
@@ -181,7 +182,7 @@ class JanelaUsuarios(Janela):
         self.var_login.set(u.get("login", ""))
         self.var_nome.set(u.get("nome", ""))
         self.var_papel.set(next((p["nome"] for p in self.dados["papeis"] if p["papel"] == u.get("papel", "vendedor")), ""))
-        self.var_desc.set("" if u.get("desconto_max") is None else f"{u['desconto_max']:g}".replace(".", ","))
+        self.var_desc.set("" if u.get("desconto_max") is None else f"{num_txt(u['desconto_max'])}".replace(".", ","))
         self.var_ativo.set(u.get("ativo", True))
         self.cb_vendedor.set(next((r for r, i in self.vendedores.items() if i == u.get("vendedor_id")), "(nenhum)"))
         marcadas = set(u.get("permissoes", [])) if not criando else set(self._papel_pela_tela()["permissoes"])
@@ -232,7 +233,7 @@ class JanelaUsuarios(Janela):
         self.var_papel.set(next(p["nome"] for p in self.dados["papeis"] if p["papel"] == modelo["papel"]))
         for perm, v in self.checks.items():
             v.set(perm in modelo["permissoes"])
-        self.var_desc.set("" if modelo.get("desconto_max") is None else f"{modelo['desconto_max']:g}".replace(".", ","))
+        self.var_desc.set("" if modelo.get("desconto_max") is None else f"{num_txt(modelo['desconto_max'])}".replace(".", ","))
         self._estado()
         self.aviso.config(text=f"Permissões de {de} copiadas. Clique em Salvar para valer.")
         return True

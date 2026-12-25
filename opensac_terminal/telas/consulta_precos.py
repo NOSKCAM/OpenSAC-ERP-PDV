@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.busca import _sem_acento, filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
@@ -126,7 +127,7 @@ class JanelaConsultaPrecos(Janela):
             promo = hoje < p["preco"] - 0.004
             self.arvore.insert("", "end", tags=("promo",) if promo else (), values=(
                 p["codigo"], p["descricao"], p.get("unidade", ""), brl(hoje), brl(p["preco"]) if promo else "",
-                f"{p.get('estoque', 0):g}"))
+                f"{num_txt(p.get('estoque', 0))}"))
         if inicio + MOSTRAR < len(achados):
             self.after(15, self._desenhar, achados, inicio + MOSTRAR, geracao)
 

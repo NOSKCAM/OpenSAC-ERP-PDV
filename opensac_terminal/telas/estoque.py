@@ -4,6 +4,7 @@ import uuid
 from datetime import date
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import MOTIVOS_PERDA, TIPOS_BAIXA
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
@@ -141,7 +142,7 @@ class JanelaBaixa(RascunhoVenda, Janela):
         for produto, qtd in self.itens:
             c, v = produto.get("custo", 0) * qtd, produto["preco"] * qtd
             custo, venda = custo + c, venda + v
-            self.arvore.insert("", "end", values=(produto["codigo"], produto["descricao"], produto.get("unidade") or "UN", f"{qtd:g}",
+            self.arvore.insert("", "end", values=(produto["codigo"], produto["descricao"], produto.get("unidade") or "UN", f"{num_txt(qtd)}",
                                                   brl_custo(produto.get("custo", 0)), brl(produto["preco"]), brl(c), brl(v)))
         self.rotulo_total.config(text=f"Itens: {len(self.itens)}   ·   Total custo: {brl(custo)}   ·   Total venda: {brl(venda)}")
 
@@ -196,7 +197,7 @@ class JanelaVerBaixa(Janela):
         self.arvore.pack(fill="both", expand=True, padx=12, pady=6)
         ligar_ficha_produto(self.arvore, app)
         for i in b["itens"]:
-            self.arvore.insert("", "end", values=(i["codigo"], i["descricao"], i["unidade"] or "UN", f"{i['quantidade']:g}",
+            self.arvore.insert("", "end", values=(i["codigo"], i["descricao"], i["unidade"] or "UN", f"{num_txt(i['quantidade'])}",
                                                   brl(i["total_custo"]), brl(i["total_venda"])))
         ttk.Label(self, style="Suave.TLabel", text=f"Total custo {brl(sum(i['total_custo'] for i in b['itens']))}   ·   "
                   f"Total venda {brl(sum(i['total_venda'] for i in b['itens']))}").pack(anchor="w", padx=16, pady=(0, 10))

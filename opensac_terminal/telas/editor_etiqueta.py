@@ -12,9 +12,17 @@ from opensac_core import codigo_barras as CB
 from opensac_core import cupom as CU
 from opensac_core import etiquetas as E
 from opensac_core import layout_documentos as LD
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.ajuda import abrir_ajuda
-from opensac_terminal.telas.base import COR, Janela, Rolavel, imprimir_arquivo, para_numero, quadro
+from opensac_terminal.telas.base import (
+    COR,
+    Janela,
+    Rolavel,
+    imprimir_arquivo,
+    para_numero,
+    quadro,
+)
 
 AMOSTRA = {"descricao": "Caderno 96 folhas", "codigo": "Cód. 1234", "preco": "R$ 12,50 / UN", "unidade": "UN",
            "codigo_barras": "7891000100103", "nome": "Maria da Silva", "endereco": "Rua das Flores 120",
@@ -165,7 +173,7 @@ class JanelaEditorEtiqueta(Janela):
 
     def _pos_carga(self):
         self.var_tipo.set(self.layout.get("tipo", "produtos"))
-        larg, alt = f"{self.layout['largura_mm']:g}", f"{self.layout['altura_mm']:g}"  # lidos antes: mudar a largura
+        larg, alt = f"{num_txt(self.layout['largura_mm'])}", f"{num_txt(self.layout['altura_mm'])}"  # lidos antes: mudar a largura
         self.var_larg.set(larg)                                                   # chama _tamanho_mudou com a altura antiga
         self.var_alt.set(alt)
         self._montar_paleta()
@@ -347,7 +355,7 @@ class JanelaEditorEtiqueta(Janela):
         self._trava = True
         item = self.layout["campos"][self.sel] if self.sel is not None else None
         for chave in ("x", "y", "w", "h", "corpo"):
-            self.vars[chave].set(f"{item.get(chave, ''):g}" if item and item.get(chave) != "" else "")
+            self.vars[chave].set(f"{num_txt(item.get(chave, ''))}" if item and item.get(chave) != "" else "")
         self.var_neg.set(bool(item and item.get("negrito")))
         self.entrada_texto.grid_remove()
         self.cb_campo.grid_remove()

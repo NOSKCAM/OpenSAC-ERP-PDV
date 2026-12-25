@@ -2,6 +2,7 @@
 
 Fardo de 6 UN: vender 1 fardo baixa 6 do estoque; entrar 3 fardos soma 18. Saco de 60 KG: o estoque é em KG.
 """
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import ErroNegocio
 
 MAX_EMBALAGENS = 1000  # só trava engano (o original não tem limite)
@@ -74,6 +75,6 @@ def entrada(con, produto_id: int, embalagem: str | None, quantidade: float, usua
     with con:
         con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (em_unidades, produto_id))
         registrar_ajuste(con, produto_id, antes, antes + em_unidades, usuario,
-                         f"entrada de {quantidade:g} {e['nome'] if e else 'un.'}")
+                         f"entrada de {num_txt(quantidade)} {e['nome'] if e else 'un.'}")
     return {"entrou": em_unidades, "estoque": con.execute("SELECT estoque FROM produtos WHERE id = ?",
                                                           (produto_id,)).fetchone()[0]}

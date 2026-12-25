@@ -4,7 +4,7 @@ São documentos do próprio comércio, gerados a partir das contas a receber. N�
 boleto exige convênio e registro no banco.
 """
 from opensac_core import logo as _logo
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, num_txt
 from opensac_core.extenso import moeda_por_extenso
 from opensac_core.pdf import Documento, _brl
 from opensac_core.servicos import ErroNegocio
@@ -166,7 +166,7 @@ def carne_pdf(con, venda_id: int, empresa: str = "OpenSAC", modelo: str = "desen
         em(x, topo_t - 50, rot("Vencimento: ", _data(t["vencimento"])), 11, True)
         em(x + 190, topo_t - 50, rot("Valor: ", _brl(t["valor"])), 11, True)
         if t["juro_mensal"] and not pre:
-            d.texto_em(x, topo_t - 66, f"Após o vencimento: juros de {t['juro_mensal']:g}% ao mês.", 8)
+            d.texto_em(x, topo_t - 66, f"Após o vencimento: juros de {num_txt(t['juro_mensal'])}% ao mês.", 8)
         emissao = _data(t["emissao"]) if t["emissao"] else ""
         em(x, topo_t - 82, "   ·   ".join(v for v in (rot("Emissão: ", emissao) if emissao else "",
                                                    rot("Vendedor: ", vendedor) if vendedor else "") if v)[:70], 9)
@@ -264,7 +264,7 @@ def _condicao_juro(t, condicao: str, juro_padrao: float) -> str:
         return ""
     if condicao == "mora":
         return f"Após o vencimento, mora diária de {_brl(arredondar(t['valor'] * juro / 100 / 30, 2))}."
-    return f"Após o vencimento, juros de mora de {f'{juro:g}'.replace('.', ',')}% ao mês."
+    return f"Após o vencimento, juros de mora de {f'{num_txt(juro)}'.replace('.', ',')}% ao mês."
 
 
 def duplicata_pdf(con, titulo_id: int | list[int], empresa: str = "OpenSAC", condicao1: str = "",

@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
-from opensac_core.dinheiro import arredondar, repartir_desconto
+from opensac_core.dinheiro import arredondar, num_txt, repartir_desconto
 from opensac_core.servicos import numero_visivel
 from opensac_terminal.busca import filtrar_produtos, preferencias
 from opensac_terminal.cliente import ErroApi
@@ -472,7 +472,7 @@ def faltas_de_estoque(itens) -> list[str]:
     for produto, qtd, _desconto, embalagem in itens:
         fator = next((e["fator"] for e in produto.get("embalagens", []) if e["nome"] == embalagem), 1)
         pedido.setdefault(produto["id"], [produto, 0.0])[1] += qtd * fator
-    return [f"{p['descricao']}: tem {p['estoque']:g}, precisa de {q:g}" for p, q in pedido.values() if not p.get("servico") and round(q - p["estoque"], 3) > 0]
+    return [f"{p['descricao']}: tem {num_txt(p['estoque'])}, precisa de {num_txt(q)}" for p, q in pedido.values() if not p.get("servico") and round(q - p["estoque"], 3) > 0]
 
 
 def importar_orcamento(tela, v: dict, itens) -> int | None:
@@ -536,7 +536,7 @@ def confirmar_estoque_minimo(tela, itens, perguntar=None) -> bool:
     for p, q, _d, emb in itens:
         fator = next((e["fator"] for e in p.get("embalagens", []) if e["nome"] == emb), 1)
         saida.setdefault(p["id"], [p, 0.0])[1] += q * fator
-    linhas = [f"• {p['codigo']} · {p['descricao']}: fica {p['estoque'] - q:g}, mínimo {p['estoque_minimo']:g}".replace(".", ",")
+    linhas = [f"• {p['codigo']} · {p['descricao']}: fica {num_txt(p['estoque'] - q)}, mínimo {num_txt(p['estoque_minimo'])}".replace(".", ",")
               for p, q in saida.values() if (p.get("estoque_minimo") or 0) > 0 and p.get("estoque") is not None and not p.get("servico")
               and p["estoque"] > p["estoque_minimo"] > p["estoque"] - q]  # o que já estava no mínimo avisou ao entrar na venda
     if not linhas:
@@ -1122,7 +1122,7 @@ class EdicaoItens:
     def _valor_celula(self, indice: int, campo: str) -> str:
         produto, qtd, desconto, emb = self.itens[indice]
         return {"codigo": str(produto.get("codigo") or ""), "unidade": emb or self._unidade(produto),
-                "quantidade": f"{qtd:g}".replace(".", ","),
+                "quantidade": f"{num_txt(qtd)}".replace(".", ","),
                 "desconto": mostrar_desconto(desconto, arredondar(preco_linha(produto, emb, self.precos_tabela) * qtd, 2)).removeprefix("R$ "),
                 "preco": f"{preco_linha(produto, emb, self.precos_tabela):.{CASAS['preco']}f}".replace(".", ",")}[campo]
 
@@ -2253,7 +2253,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         j.grade_devolucoes = g
         j.bind("<Shift-F2>", lambda _e: self.estornar_devolucao(j))
         for d in devs:
-            itens = ", ".join(f"{i['quantidade']:g} × {i['descricao']}" for i in d["itens"])
+            itens = ", ".join(f"{num_txt(i['quantidade'])} × {i['descricao']}" for i in d["itens"])
             g.insert("", "end", iid=str(d["id"]), values=("/".join(reversed(d["data"].split("-"))), itens, brl(d["valor"]), brl(d["abatido"]),
                                         brl(d["a_devolver"]), d.get("caixa_numero") or "—", d.get("usuario") or "",
                                         "Cancelada" if d.get("cancelada") else "Estornada" if d["estornada"] else "Concluída",
@@ -2471,7 +2471,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             return True
         self.campo_produto.escolhido = produto
         self._preparar_embalagens(produto)
-        self.var_qtd.set(f"{qtd:g}".replace(".", ","))
+        self.var_qtd.set(f"{num_txt(qtd)}".replace(".", ","))
         self.adicionar()
         self.var_qtd.set("1")
         return True
@@ -2504,8 +2504,8 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self._redesenhar()
         if (opcao(self.pref + "_aviso_minimo", self.cfg_local) and produto.get("estoque_minimo", 0) > 0
                 and not produto.get("servico") and produto["estoque"] <= produto["estoque_minimo"]):
-            messagebox.showwarning("Estoque baixo", f"{produto['descricao']}: estoque {produto['estoque']:g}, "
-                                   f"mínimo {produto['estoque_minimo']:g}.")
+            messagebox.showwarning("Estoque baixo", f"{produto['descricao']}: estoque {num_txt(produto['estoque'])}, "
+                                   f"mínimo {num_txt(produto['estoque_minimo'])}.")
         self.campo_produto.limpar()  # pronto para o próximo item
         self._preparar_embalagens(None)
         self.var_qtd.set("1")
@@ -2600,7 +2600,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             preco = preco_linha(produto, embalagem, self.precos_tabela)
             linha = {**produto, "_unit_desconto": (arredondar(preco * qtd, 2) - desconto) / qtd} if self.colunas_extras else produto
             self.arvore.insert("", "end", values=(
-                produto["codigo"], produto["descricao"], embalagem or self._unidade(produto), f"{qtd:g}", "",
+                produto["codigo"], produto["descricao"], embalagem or self._unidade(produto), f"{num_txt(qtd)}", "",
                 brl_preco(preco), mostrar_desconto(desconto, arredondar(preco * qtd, 2)), brl(arredondar(preco * qtd, 2) - desconto),
                 *(valor_coluna(linha, c[0], brl) for c in self.colunas_extras)))
         self._comissao_visivel(any((p.get("fiscal") or {}).get("comissao", p.get("comissao")) for p, *_r in self.itens))
@@ -3008,9 +3008,9 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         marcar = opcao("vis_devolvidos", self.cfg_local)
         for i in v["itens"]:
             voltou = i.get("devolvida") or 0
-            descricao = i["descricao"] + (f"  (devolvido {voltou:g})" if voltou and marcar else "")
-            self.arvore.insert("", "end", values=(i["codigo"], descricao, i["unidade"] or "UN", f"{i['quantidade']:g}",
-                                                  f"{voltou:g}" if voltou else "", brl_preco(i["preco"]), mostrar_desconto(i["desconto"], i["total"] + (i["desconto"] or 0)), brl(i["total"])),
+            descricao = i["descricao"] + (f"  (devolvido {num_txt(voltou)})" if voltou and marcar else "")
+            self.arvore.insert("", "end", values=(i["codigo"], descricao, i["unidade"] or "UN", f"{num_txt(i['quantidade'])}",
+                                                  f"{num_txt(voltou)}" if voltou else "", brl_preco(i["preco"]), mostrar_desconto(i["desconto"], i["total"] + (i["desconto"] or 0)), brl(i["total"])),
                                tags=("devolvido",) if voltou and marcar else ())
         self._comissao_visivel(any(i.get("comissao") for i in v["itens"]))
         self.rotulo_qtd.config(text=f"{len(v['itens'])} {'item' if len(v['itens']) == 1 else 'itens'}")

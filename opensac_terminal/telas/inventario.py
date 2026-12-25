@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
     Janela,
@@ -14,7 +15,7 @@ from opensac_terminal.telas.registro import _data_tela
 
 
 def _qtd(v) -> str:
-    return "" if v is None else f"{v:g}".replace(".", ",")
+    return "" if v is None else f"{num_txt(v)}".replace(".", ",")
 
 
 NOME_SITUACAO = {"aberto": "Aberto", "concluido": "Concluído", "cancelado": "Cancelado"}

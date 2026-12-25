@@ -6,7 +6,7 @@ import csv
 import io
 from datetime import date
 
-from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arred_sql, arredondar
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arred_sql, arredondar, num_txt
 from opensac_core.servicos import ErroNegocio
 
 
@@ -290,7 +290,7 @@ def _fmt(valor, tipo) -> str:
         p = str(valor).split("-")
         return "/".join(reversed(p)) if len(p) == 3 else str(valor)
     if tipo == "num":
-        return f"{valor:g}"
+        return f"{num_txt(valor)}"
     return str(valor)
 
 

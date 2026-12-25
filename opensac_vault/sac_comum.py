@@ -12,6 +12,7 @@ from decimal import Decimal
 from opensac_core import configuracao
 from opensac_vault.firebird import ErroFirebird
 
+TIPOS_PRODUTO = {3: "VEÍCULO NOVO", 4: "FARMACÊUTICO", 5: "ARMAMENTO", 6: "COMBUSTÍVEL", 7: "PAPEL IMUNE", 8: "FINANCEIRO"}
 TIPO_SERVICO, TIPO_COMUM = 1, 2  # PRODUTO.TIPO; a tela dele só lista comum, farmacêutico, combustível e financeiro
 GRUPO_SERVICO = "SERVIÇOS"  # grupo, lá, do serviço que não tem grupo
 MARCA_SERVICO = "SERVIÇO"  # vai na Localização vazia do serviço, para ele aparecer na tela de lá; sai sozinha quando volta

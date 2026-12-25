@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from opensac_core import seguranca
-from opensac_core.dinheiro import BRUTO_ITEM_VENDA
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, num_txt
 from opensac_core.servicos import ErroNegocio, normalizar_documento
 
 OK, AVISO, ERRO = "ok", "aviso", "erro"
@@ -103,7 +103,7 @@ def _documentos(con):
 def _estoque_negativo(con):
     linhas = con.execute("SELECT id, codigo, descricao, estoque FROM produtos WHERE estoque < 0 AND servico = 0").fetchall()
     return _resultado("estoque_negativo", "Estoque negativo", linhas,
-                      lambda l: f"{l['codigo']} {l['descricao']}: {l['estoque']:g}", "produto(s) com estoque negativo.",
+                      lambda l: f"{l['codigo']} {l['descricao']}: {num_txt(l['estoque'])}", "produto(s) com estoque negativo.",
                       "Faça uma entrada de estoque (compra) ou confira a contagem física.", AVISO)
 
 

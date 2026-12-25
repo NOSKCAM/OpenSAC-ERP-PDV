@@ -3,6 +3,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Janela, avisar_ao_fechar, para_numero, quadro
@@ -270,7 +271,7 @@ class JanelaListas(Janela):
         self._mostrar_itens()
         produto = next((p for p in self.produtos if p["id"] == item.get("produto_id")), None)
         self.campo_item.escolher_item(produto) if produto else self.campo_item.var.set(item["descricao"])
-        self.var_qtd.set(f"{item['quantidade']:g}".replace(".", ","))
+        self.var_qtd.set(f"{num_txt(item['quantidade'])}".replace(".", ","))
         self.var_unidade.set(item["unidade"])
         self.entrada_qtd.focus_set()
 
@@ -283,7 +284,7 @@ class JanelaListas(Janela):
         self.arvore_itens.delete(*self.arvore_itens.get_children())
         for n, i in enumerate(self.itens):
             tipo = "cadastrado" if i.get("produto_id") else "não cadastrado"
-            self.arvore_itens.insert("", "end", iid=str(n), values=(f"{i['quantidade']:g}".replace(".", ","),
+            self.arvore_itens.insert("", "end", iid=str(n), values=(f"{num_txt(i['quantidade'])}".replace(".", ","),
                                                                      i["unidade"], i["descricao"], tipo))
 
     def salvar(self, avisar: bool = True) -> bool:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 
 from opensac_core.cupom import LINHA_X, _desenhar_texto, _quebrar
+from opensac_core.dinheiro import num_txt
 from opensac_core.etiquetas import MM, ErroEtiqueta
 from opensac_core.pdf import Documento, _brl
 
@@ -173,7 +174,7 @@ def fichas_carne(con, venda_id: int, empresa: str) -> list[dict]:
              "empresa": empresa, "cliente": cli["nome"], "endereco": _endereco(cli), "parcela": f"Parcela {t['parcela']}/{total}",
              "vencimento": f"Vencimento: {_data(t['vencimento'])}", "valor": f"Valor: {_brl(t['valor'])}",
              "documento": f"Documento {t['documento'] or t['id']}", "codigo": str(t["id"]).zfill(8),
-             "juro": f"Após o vencimento: juros de {t['juro_mensal']:g}% ao mês." if t["juro_mensal"] else ""} for t in titulos]
+             "juro": f"Após o vencimento: juros de {num_txt(t['juro_mensal'])}% ao mês." if t["juro_mensal"] else ""} for t in titulos]
 
 
 def fichas_promissoria(con, ids: list[int], empresa: str, praca: str = "credor", numeracao: str = "parcela") -> list[dict]:

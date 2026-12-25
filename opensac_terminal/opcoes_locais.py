@@ -9,6 +9,7 @@ Blocos:
   ("nota",   texto)
 """
 from opensac_core.bobina import CAMPOS_BOBINA
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.telas.base import ler_config
 
 COLUNAS_PRODUTO = [  # colunas extras dos itens (venda, orçamento, devolução): chave do produto, rótulo, largura, âncora
@@ -299,9 +300,9 @@ def valor_coluna(produto: dict, chave: str, brl) -> str:
     if chave == "unit_desconto":
         return brl(produto["_unit_desconto"]) if produto.get("_unit_desconto") is not None else ""
     if chave == "comissao":
-        return f"{produto.get('comissao') or 0:g}%".replace(".", ",")
+        return f"{num_txt(produto.get('comissao') or 0)}%".replace(".", ",")
     if chave == "st_icms":
-        icms = f"{produto.get('icms') or 0:g}%".replace(".", ",")
+        icms = f"{num_txt(produto.get('icms') or 0)}%".replace(".", ",")
         return f"{produto.get('situacao_tributaria') or ''} {icms}".strip()
     return str(produto.get(chave) or "")
 
@@ -360,11 +361,11 @@ def detalhes_produto(p: dict, cfg: dict | None = None) -> str:
         if opcao(f"prod_loc_{chave}", cfg) and p.get(chave):
             partes.append(f"{rotulo} {p[chave]}".strip())
     if opcao("prod_loc_estoque", cfg):
-        partes.append(f"estoque {p.get('estoque') or 0:g}")
+        partes.append(f"estoque {num_txt(p.get('estoque') or 0)}")
     if tudo and opcao("prod_loc_custo", cfg) and p.get("custo") is not None:
         partes.append(f"custo {p['custo']:.2f}".replace(".", ","))
     if tudo and opcao("prod_loc_comissao", cfg) and p.get("comissao"):
-        partes.append(f"comissão {p['comissao']:g}%")
+        partes.append(f"comissão {num_txt(p['comissao'])}%")
     if opcao("prod_loc_ativo", cfg) and not p.get("ativo", 1):
         partes.append("inativo")
     return "".join(" · " + x for x in partes)

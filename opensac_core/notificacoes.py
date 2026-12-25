@@ -19,6 +19,7 @@ from datetime import date, datetime
 from urllib.parse import urlparse
 
 from opensac_core import configuracao, seguranca, usuarios
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import ErroNegocio
 
 # chave: (título na tela, explicação, ligado por padrão, permissão necessária)
@@ -262,7 +263,7 @@ def _estoque_baixo(con, dados, vendas: list[int]) -> None:
                            f"WHERE i.venda_id IN ({','.join('?' * len(vendas))}) AND p.servico = 0 AND p.estoque_minimo > 0 "
                            "AND p.estoque <= p.estoque_minimo", vendas).fetchall()
     if baixos:
-        nomes = ", ".join(f"{b['descricao']} ({b['estoque']:g})" for b in baixos[:3]) + ("…" if len(baixos) > 3 else "")
+        nomes = ", ".join(f"{b['descricao']} ({num_txt(b['estoque'])})" for b in baixos[:3]) + ("…" if len(baixos) > 3 else "")
         enviar(con, "estoque_baixo", "Estoque baixo", nomes, "produtos")
 
 

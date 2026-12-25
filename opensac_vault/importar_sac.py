@@ -42,6 +42,7 @@ from opensac_vault.sac_comum import (
     RESIDENCIAS,
     SEXOS,
     TIPO_SERVICO,
+    TIPOS_PRODUTO,
     TIPOS_SAIDA,
     guardar_marca,
     tem,
@@ -369,7 +370,8 @@ def ler_produtos(cur, log: list[str], faixa: tuple[int, int] | None = None, codi
             codigo, _texto(desc) or codigo, _texto(un) or "UN", ncm.get(ncm_id), _num(preco), _num(custo), _num(est), barras,
             _texto(ref), fabricantes.get(fab), grupos.get(grp), _num(estmin), local, 1 if ativo == 1 else 0,
             _num(comissao), _texto(st), _num(icms), _texto(comp), _num(pl), _num(pb), _texto(aviso), cest.get(cest_id),
-            _texto(extipi), _texto(un_trib), _texto(gtin_trib), _num(qtd_trib), _num(pauta), origens.get(origem_id), int(tipo == TIPO_SERVICO)), strict=True))))
+            _texto(extipi), _texto(un_trib), _texto(gtin_trib), _num(qtd_trib), _num(pauta), origens.get(origem_id), int(tipo == TIPO_SERVICO)), strict=True)) | (
+                {"tipo": TIPOS_PRODUTO[tipo]} if tipo in TIPOS_PRODUTO else {})))  # comum: vazio aqui, a tela mostra PRODUTO COMUM
     return saida
 
 

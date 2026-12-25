@@ -6,6 +6,7 @@ Escolhe o campo (nome, nome usual, CPF/CNPJ, inscrições, identidade, telefones
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.base import (
@@ -501,7 +502,7 @@ def localizar_produto(janela, produtos: list[dict], ao_escolher, preco_de=None):
     """Alt+↓ / botão no campo de produto: a tela auxiliar de pesquisa do original (campo, tipo de busca e texto)."""
     from opensac_terminal.telas.base import brl_custo, brl_preco
     linhas = [{**p, "_preco": brl_preco(preco_de(p) if preco_de else p.get("preco_vigente", p.get("preco"))),
-               "_estoque": f"{p.get('estoque') or 0:g}", "_original": p} for p in produtos]
+               "_estoque": f"{num_txt(p.get('estoque') or 0)}", "_original": p} for p in produtos]
     colunas = [("codigo", "Código", 90), ("descricao", "Descrição", 330), ("_preco", "Custo" if preco_de else "Preço", 100),
                ("_estoque", "Estoque", 80), ("unidade", "Un.", 50)]
     cfg = ler_config()  # Configurações locais > Produtos > campos opcionais ao localizar
@@ -510,7 +511,7 @@ def localizar_produto(janela, produtos: list[dict], ao_escolher, preco_de=None):
     colunas += [(k, r, larg) for k, r, larg in OPCIONAIS_PRODUTO if opcao(f"prod_loc_{k.lstrip('_')}", cfg)]
     for linha in linhas:
         linha["_custo"] = brl_custo(linha["custo"]) if linha.get("custo") is not None else ""
-        linha["_comissao"] = f"{linha['comissao']:g}%" if linha.get("comissao") else ""
+        linha["_comissao"] = f"{num_txt(linha['comissao'])}%" if linha.get("comissao") else ""
         linha["_ativo"] = "sim" if linha.get("ativo", 1) else "não"
     return JanelaLocalizarRegistro(janela.app, "Localizar produto", linhas, CAMPOS_PRODUTO, colunas,
                                    lambda r: ao_escolher(r["_original"]), botao="✔ Escolher")

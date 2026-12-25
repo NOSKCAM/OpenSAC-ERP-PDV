@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, num_txt
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
@@ -32,7 +32,7 @@ def _num(texto) -> float:
 
 
 def _qtd(v: float) -> str:
-    return f"{v:g}".replace(".", ",")
+    return f"{num_txt(v)}".replace(".", ",")
 
 
 class JanelaImportarCompra(Janela):

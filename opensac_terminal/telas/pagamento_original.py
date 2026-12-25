@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from tkinter import messagebox, ttk
 
 from opensac_core import pix
-from opensac_core.dinheiro import arredondar, dividir
+from opensac_core.dinheiro import arredondar, dividir, num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
     COR,
@@ -341,7 +341,7 @@ class DialogoPix(_Dialogo):
         except ValueError:
             return
         total = arredondar(valor * (1 + self.taxa_pct / 100), 2)
-        self.l_taxa.config(text=f"Taxa {self.taxa_pct:g}%: cobra {brl(total)}" if self.taxa_pct else "")
+        self.l_taxa.config(text=f"Taxa {num_txt(self.taxa_pct)}%: cobra {brl(total)}" if self.taxa_pct else "")
         self.qr.delete("all")
         self.texto.configure(state="normal")
         self.texto.delete("1.0", "end")

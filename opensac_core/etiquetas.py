@@ -3,6 +3,7 @@
 O usuário diz quantas colunas e linhas cabem, as margens e o espaço entre as etiquetas; o tamanho de cada
 etiqueta sai da conta. "Começar na posição N" aproveita uma folha já usada pela metade.
 """
+from opensac_core.dinheiro import num_txt
 from opensac_core.papeis import PAPEIS as _CATALOGO
 from opensac_core.pdf import Documento
 
@@ -67,7 +68,7 @@ def grade(colunas: int, linhas: int, margem_mm: float = 8, espaco_mm: float = 2,
     if w < 15 or h < 8:
         raise ErroEtiqueta(f"cada etiqueta ficaria com {w:.0f} × {h:.0f} mm: pequena demais")
     if margem_mm + colunas * w + (colunas - 1) * espaco_mm > larg + 0.6 or topo + linhas * h + (linhas - 1) * espaco_v > alt + 0.6:
-        raise ErroEtiqueta(f"não cabe na folha de {larg:g} × {alt:g} mm: diminua linhas, colunas, margens ou o tamanho da etiqueta")
+        raise ErroEtiqueta(f"não cabe na folha de {num_txt(larg)} × {num_txt(alt)} mm: diminua linhas, colunas, margens ou o tamanho da etiqueta")
     return {"largura_mm": round(w, 1), "altura_mm": round(h, 1), "por_folha": colunas * linhas, "colunas": colunas, "linhas": linhas,
             "margem_mm": margem_mm, "topo_mm": topo, "espaco_mm": espaco_mm, "espaco_v_mm": espaco_v,
             "folha_larg_mm": round(larg, 1), "folha_alt_mm": round(alt, 1)}

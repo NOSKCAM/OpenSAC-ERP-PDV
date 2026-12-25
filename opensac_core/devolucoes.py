@@ -7,7 +7,7 @@ import json
 from datetime import date
 
 from opensac_core import configuracao
-from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arredondar, reais
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arredondar, num_txt, reais
 from opensac_core.servicos import ErroNegocio, filtro_de_movimento
 
 
@@ -112,7 +112,7 @@ def _conferir_itens(con, venda_id: int, itens) -> tuple[dict[int, float], dict[i
         if qtd > item["disponivel"] + 1e-9:
             if item["disponivel"] <= 0:
                 raise ErroNegocio(f"{item['descricao']}: tudo o que foi vendido já foi devolvido")
-            raise ErroNegocio(f"{item['descricao']}: só {item['disponivel']:g} ainda pode(m) ser devolvido(s)")
+            raise ErroNegocio(f"{item['descricao']}: só {num_txt(item['disponivel'])} ainda pode(m) ser devolvido(s)")
     return pedidas, disponiveis
 
 
@@ -250,7 +250,7 @@ def estornar(con, devolucao_id: int, caixa_id: int | None = None, usuario: str =
         for it in con.execute("SELECT i.produto_id, i.quantidade, p.descricao, p.estoque, p.servico FROM itens_devolucao i "
                               "JOIN produtos p ON p.id = i.produto_id WHERE i.devolucao_id = ?", (devolucao_id,)).fetchall():
             if it["estoque"] + 1e-9 < it["quantidade"] and not livre and not it["servico"]:
-                raise ErroNegocio(f"{it['descricao']}: o estoque tem {it['estoque']:g} e a devolução tinha posto {it['quantidade']:g}. "
+                raise ErroNegocio(f"{it['descricao']}: o estoque tem {num_txt(it['estoque'])} e a devolução tinha posto {num_txt(it['quantidade'])}. "
                                   "O produto devolvido já saiu de novo")
             con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6) WHERE id = ?", (it["quantidade"], it["produto_id"]))
         _voltar_parcelas(con, dev)

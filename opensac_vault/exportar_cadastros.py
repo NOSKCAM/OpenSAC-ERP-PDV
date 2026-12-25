@@ -17,6 +17,7 @@ from opensac_vault.sac_comum import (
     SIM,
     TIPO_COMUM,
     TIPO_SERVICO,
+    TIPOS_PRODUTO,
     Cursor,
 )
 
@@ -253,6 +254,11 @@ def excluir_pessoas_removidas(fb, cur: Cursor, con, base, log: list[str]) -> int
     return apagadas
 
 
+def _tipo_produto(p: dict) -> int:
+    """O tipo que o original conhece; os nossos a mais (matéria-prima, embalagem...) são produto comum lá."""
+    return TIPO_SERVICO if p["servico"] else next((n for n, nome in TIPOS_PRODUTO.items() if nome == (p.get("tipo") or "").upper()), TIPO_COMUM)
+
+
 def _campos_produto(cur: Cursor, p: dict, antes: dict | None) -> dict:
     def mudou(c) -> bool:
         return antes is None or not _igual(p.get(c), antes.get(c))
@@ -260,8 +266,9 @@ def _campos_produto(cur: Cursor, p: dict, antes: dict | None) -> dict:
     saida |= {col: float(p[c] or 0) for c, col in _PRODUTO_NUMERO.items() if mudou(c)}
     if antes is None:  # campo de nota fiscal zerado no cadastro novo fica vazio, como no original
         saida = {c: v for c, v in saida.items() if v or c not in ("ALIQUOTAICMS", "QTDTRIB", "VALORPAUTA")}
-    if mudou("servico"):
-        saida["TIPO"] = TIPO_SERVICO if p["servico"] else TIPO_COMUM
+    tipo = _tipo_produto(p)
+    if antes is None or tipo != _tipo_produto(antes):
+        saida["TIPO"] = tipo
     if mudou("servico") or mudou("localizacao"):
         saida["LOCALIZACAO"] = p["localizacao"] or (MARCA_SERVICO if p["servico"] else None)
     if mudou("ativo"):

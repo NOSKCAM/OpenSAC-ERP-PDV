@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.busca import _sem_acento
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
@@ -95,7 +96,7 @@ class JanelaTabelasPreco(Janela):
             return
         t = self.atual
         self.var_nome.set(t["nome"])
-        self.var_ajuste.set(f"{t['ajuste_pct']:g}".replace(".", ","))
+        self.var_ajuste.set(f"{num_txt(t['ajuste_pct'])}".replace(".", ","))
         self.var_ativa.set(bool(t["ativo"]))
         self.mostrar_produtos()
 

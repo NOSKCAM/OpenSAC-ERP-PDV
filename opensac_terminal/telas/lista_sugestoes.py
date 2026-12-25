@@ -3,6 +3,7 @@ negrito, promoção colorida e sem estoque em cinza. Imita a Listbox (mesmos mé
 import tkinter as tk
 from tkinter import font as tkfont
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.busca import trechos
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.base import COR, _misturar, brl_preco
@@ -204,7 +205,7 @@ def linha_produto(p: dict, texto: str, cfg: dict | None, largura_desc: int, font
     segs.append(("\t", ()))
     segs.append((f"{brl_preco(preco)}/{p.get('unidade') or 'UN'}", ("promo",) if promo else base))
     if mostra_estoque:
-        segs.append(("\tserviço" if p.get("servico") else f"\t{(estoque or 0):g}", base))
+        segs.append(("\tserviço" if p.get("servico") else f"\t{num_txt((estoque or 0))}", base))
     return segs
 
 

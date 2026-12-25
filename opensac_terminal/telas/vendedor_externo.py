@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Janela, abrir_arquivo, brl, montar_grade, quadro
 
@@ -109,7 +110,7 @@ class JanelaVendedorExterno(Janela):
             r = self.app.api.vendedor_externo(self._vendedor_id())
         except ErroApi:
             return
-        self.var_desc.set(f"{r['desconto_max']:g}".replace(".", ","))
+        self.var_desc.set(f"{num_txt(r['desconto_max'])}".replace(".", ","))
         self.var_validade.set(str(r.get("validade_dias", 30)))
         for k, var in self.marcas.items():
             var.set(bool(r.get(k)))

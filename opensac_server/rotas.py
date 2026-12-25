@@ -62,7 +62,7 @@ from opensac_core import (
     vinculos_vendedor,
 )
 from opensac_core.db import conectar
-from opensac_core.dinheiro import reais
+from opensac_core.dinheiro import num_txt, reais
 from opensac_core.servicos import ErroNegocio
 
 QUALQUER_LOGADO = ""  # rota aberta a qualquer usuário com sessão válida
@@ -382,7 +382,7 @@ def _conferir_codigo(p: Pedido):
 def _ajustar_estoque(p: Pedido):
     produto_id, novo = int(p.corpo["produto_id"]), float(p.corpo["estoque"])
     antes = servicos.ajustar_estoque(p.con, produto_id, novo, p.sessao.login, str(p.corpo.get("motivo") or "")[:120])
-    p.auditar("estoque-ajustado", f"produto {produto_id}: {antes:g} -> {novo:g}")
+    p.auditar("estoque-ajustado", f"produto {produto_id}: {num_txt(antes)} -> {num_txt(novo)}")
     return 200, {"anterior": antes, "estoque": novo}
 
 
@@ -1387,7 +1387,7 @@ def _salvar_embalagens(p: Pedido):
 def _entrada_estoque(p: Pedido):
     produto_id, quantidade = int(p.corpo["produto_id"]), float(p.corpo["quantidade"])
     r = embalagens.entrada(p.con, produto_id, p.opcional("embalagem"), quantidade, p.sessao.login)
-    p.auditar("estoque-entrada", f"produto {produto_id}: +{r['entrou']:g} ({quantidade:g} {p.opcional('embalagem') or 'un'})")
+    p.auditar("estoque-entrada", f"produto {produto_id}: +{num_txt(r['entrou'])} ({num_txt(quantidade)} {p.opcional('embalagem') or 'un'})")
     return 200, r
 
 

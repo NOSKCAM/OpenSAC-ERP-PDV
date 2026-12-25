@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.telas.base import Grade, para_numero
 
 
@@ -57,7 +58,7 @@ class PainelEmbalagens(ttk.Frame):
     def _desenhar(self, padrao: str):
         self.arvore.delete(*self.arvore.get_children())
         for e in self.lista:
-            self.arvore.insert("", "end", values=(e["nome"], f"{e['fator']:g}".replace(".", ","),
+            self.arvore.insert("", "end", values=(e["nome"], f"{num_txt(e['fator'])}".replace(".", ","),
                                                   f"{e['preco']:.2f}".replace(".", ",") if e["preco"] else ""))
         nomes = [self.base] + [e["nome"] for e in self.lista]
         self.cb_padrao.config(values=nomes)

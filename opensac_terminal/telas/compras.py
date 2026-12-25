@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, num_txt
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.opcoes_locais import (
@@ -287,7 +287,7 @@ class JanelaCompra(RascunhoVenda, Janela):
         if p:
             emb_nome = self._embalagem(p)
             emb = next((e for e in p.get("embalagens", []) if e["nome"] == emb_nome), None)
-            self.var_conv.set(f"{emb['fator']:g}" if emb else "1")
+            self.var_conv.set(f"{num_txt(emb['fator'])}" if emb else "1")
             self.entrada_conv.state(["disabled"] if emb else ["!disabled"])  # embalagem cadastrada já diz quanto cabe
             custo = _custo_embalagem(p, emb_nome)
             self.var_custo.set(f"{custo:.2f}".replace(".", ",") if custo else "")
@@ -382,9 +382,9 @@ class JanelaCompra(RascunhoVenda, Janela):
         for i in self.itens:
             p = i["produto"]
             self.arvore.insert("", "end", values=(
-                p["codigo"], p["descricao"], i["embalagem"] or (p.get("unidade") or "UN"), f"{i['quantidade']:g}",
-                f"{i['conversao']:g}", brl(i["preco"]), brl(i["desconto"]) if i["desconto"] else "", brl(i["ipi"]) if i["ipi"] else "",
-                i["st"], f"{i['icms']:g}" if i["icms"] else "", brl(arredondar(i["quantidade"] * i["preco"] - i["desconto"], 2)),
+                p["codigo"], p["descricao"], i["embalagem"] or (p.get("unidade") or "UN"), f"{num_txt(i['quantidade'])}",
+                f"{num_txt(i['conversao'])}", brl(i["preco"]), brl(i["desconto"]) if i["desconto"] else "", brl(i["ipi"]) if i["ipi"] else "",
+                i["st"], f"{num_txt(i['icms'])}" if i["icms"] else "", brl(arredondar(i["quantidade"] * i["preco"] - i["desconto"], 2)),
                 *(valor_coluna(p, x[0], brl) for x in self.extras)))
         self._atualizar_totais()
 
@@ -634,8 +634,8 @@ class JanelaCompras(Janela):
             return None
         if c["situacao"] == "não concluída":
             return self.continuar()
-        linhas = [f"{i['quantidade']:g} {i['unidade']} · {i['descricao']} · {brl_custo(i['custo'])} → {brl(i['total'])}"
-                  + (f"  (= {i['unidades']:g} na unidade do produto)" if i["embalagem"] else "") for i in c["itens"]]
+        linhas = [f"{num_txt(i['quantidade'])} {i['unidade']} · {i['descricao']} · {brl_custo(i['custo'])} → {brl(i['total'])}"
+                  + (f"  (= {num_txt(i['unidades'])} na unidade do produto)" if i["embalagem"] else "") for i in c["itens"]]
         from opensac_terminal.telas.pagamento_compra import NOMES
         pagos = [f"{NOMES.get(p['forma'], p['forma'])}: {brl(p['valor'])}" + (f" em {p['parcelas']}x" if p["parcelas"] > 1 else "")
                  + (" (do caixa)" if p["origem"] == "caixa" else f" ({p['origem']})" if p["origem"] else "") for p in c.get("pagamentos", [])]

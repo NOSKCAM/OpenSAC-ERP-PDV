@@ -1,4 +1,6 @@
 """Configurações do sistema (guardadas no banco). Cada uma tem um padrão seguro."""
+from opensac_core.dinheiro import num_txt
+
 PADROES = {
     "backup_automatico": "0",     # o usuário liga se quiser
     "backup_pasta": "",           # caminho completo; vazio = pasta "backups" ao lado do banco
@@ -337,7 +339,7 @@ def definir(con, chave: str, valor) -> None:
                 raise ValueError
         except ValueError:
             raise ErroNegocio("margem entre 5 e 40 mm") from None
-        valor = f"{m:g}"
+        valor = f"{num_txt(m)}"
     if chave in ("crediario_parcelas", "crediario_prazo_inicial", "crediario_intervalo"):
         limite = {"crediario_parcelas": (1, 48), "crediario_prazo_inicial": (0, 365), "crediario_intervalo": (1, 365)}[chave]
         if not (valor.isdigit() and limite[0] <= int(valor) <= limite[1]):
@@ -383,7 +385,7 @@ def definir(con, chave: str, valor) -> None:
                 raise ValueError
         except ValueError:
             raise ErroNegocio("informe uma porcentagem entre 0 e 100") from None
-        valor = f"{v:g}"
+        valor = f"{num_txt(v)}"
     if chave.startswith("taxa_"):
         try:
             if not 0 <= float(valor.replace(",", ".")) <= 100:

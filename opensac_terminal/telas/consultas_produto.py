@@ -5,6 +5,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Janela, montar_grade
 from opensac_terminal.telas.contas import _Dialogo
@@ -29,7 +30,7 @@ CONSULTAS = {
 
 def _texto(valor) -> str:
     if isinstance(valor, float):
-        return f"{valor:g}"
+        return f"{num_txt(valor)}"
     return "" if valor is None else str(valor)
 
 
@@ -308,10 +309,10 @@ class DialogoLote(_DialogoFiltro):
                                         f"fabricante {self.cb_fab.get()}" if self.cb_fab.get() else "") if x)
         quais = f"dos produtos do {filtro}" if filtro else "de TODOS os produtos"
         if self.acao == "precos":
-            return f"Reajustar em {valor:g}% o {self.cb_alvo.get().lower()} {quais}?"
+            return f"Reajustar em {num_txt(valor)}% o {self.cb_alvo.get().lower()} {quais}?"
         if self.acao == "margem":
-            return f"Refazer o preço de venda {quais} com {self.alvos[self.cb_alvo.get()]} de {valor:g}%?"
-        return f"Pôr comissão de {valor:g}% {quais}" + (f" com “{self.var_contem.get().strip()}”" if self.var_contem.get().strip() else "") + "?"
+            return f"Refazer o preço de venda {quais} com {self.alvos[self.cb_alvo.get()]} de {num_txt(valor)}%?"
+        return f"Pôr comissão de {num_txt(valor)}% {quais}" + (f" com “{self.var_contem.get().strip()}”" if self.var_contem.get().strip() else "") + "?"
 
     def ok(self, confirmar=None):
         try:
@@ -381,7 +382,7 @@ class JanelaDesativarProdutos(Janela):
         self.grade.delete(*self.grade.get_children())
         for p in achados[:self.MOSTRAR]:
             dia = "/".join(reversed(p["ultima"].split("-"))) if p["ultima"] else "nunca"
-            self.grade.insert("", "end", iid=str(p["id"]), values=(p["codigo"], p["descricao"], f"{p['estoque']:g}".replace(".", ","), dia))
+            self.grade.insert("", "end", iid=str(p["id"]), values=(p["codigo"], p["descricao"], f"{num_txt(p['estoque'])}".replace(".", ","), dia))
         self.rotulo.config(text=f"{len(achados)} produto(s)" + (f"; mostrando os {self.MOSTRAR} primeiros" if len(achados) > self.MOSTRAR else "")
                            + ". Marque com Ctrl+clique ou Shift+clique.")
         return len(achados)

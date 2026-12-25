@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 
 from opensac_core import servicos as s
+from opensac_core.dinheiro import num_txt
 from opensac_core.seguranca import celula_segura
 
 
@@ -17,7 +18,7 @@ def exportar_produtos(con, destino: Path) -> int:
         for l in linhas:
             w.writerow([celula_segura(l["codigo"]), celula_segura(l["descricao"]), celula_segura(l["unidade"]),
                         celula_segura(l["ncm"]),
-                        f"{l['preco']:.2f}", f"{l['custo']:.2f}", f"{l['estoque']:g}"])
+                        f"{l['preco']:.2f}", f"{l['custo']:.2f}", f"{num_txt(l['estoque'])}"])
     return len(linhas)
 
 

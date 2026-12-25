@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import struct
 
+from opensac_core.dinheiro import num_txt
 from opensac_core.etiquetas import ErroEtiqueta, validar_layout
 
 CABECALHO, REGISTRO = 0x88, 0x80
@@ -33,7 +34,7 @@ def ler(dados: bytes) -> dict:
     esp_h, esp_v = (round(v * 10, 2) for v in struct.unpack_from("<2d", dados, 0x78))
     if papel_larg < 50 or papel_alt < 50:
         papel_larg, papel_alt = FOLHAS.get(dados[0x60], FOLHAS[9])
-    papel = "a4" if (papel_larg, papel_alt) == FOLHAS[9] else f"{papel_larg:g}x{papel_alt:g}"
+    papel = "a4" if (papel_larg, papel_alt) == FOLHAS[9] else f"{num_txt(papel_larg)}x{num_txt(papel_alt)}"
     campos, avisos, tipo = [], [], None
     for o in range(CABECALHO, len(dados) - REGISTRO + 1, REGISTRO):
         b = dados[o:o + REGISTRO]

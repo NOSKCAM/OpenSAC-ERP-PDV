@@ -6,6 +6,7 @@ saiu/entrou depois da foto: novo estoque = contado + (estoque atual − esperado
 from datetime import date, datetime
 
 from opensac_core import configuracao
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import ErroNegocio
 
 
@@ -111,7 +112,7 @@ def estornar(con, inv: int) -> dict:
         novo = round(r["estoque"] - r["ajuste"], 4)
         if novo < 0 <= r["estoque"]:
             con.rollback()
-            raise ErroNegocio(f"{r['descricao']}: o estoque ficaria negativo ({novo:g}), porque já saiu mercadoria depois do inventário")
+            raise ErroNegocio(f"{r['descricao']}: o estoque ficaria negativo ({num_txt(novo)}), porque já saiu mercadoria depois do inventário")
         con.execute("UPDATE produtos SET estoque = ? WHERE id = ?", (novo, r["produto_id"]))
         registrar_ajuste(con, r["produto_id"], r["estoque"], novo, "", f"estorno do inventário {inv}")
         voltaram += 1

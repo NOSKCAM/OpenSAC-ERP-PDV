@@ -4,7 +4,7 @@ escreve os dados, para o papel que o banco fornece já impresso."""
 from opensac_core import configuracao
 from opensac_core import logo as _logo
 from opensac_core.boletos import NOMES as BANCOS
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, num_txt
 from opensac_core.pdf import Documento, _brl
 
 A4 = (595.28, 841.89)
@@ -43,9 +43,9 @@ def instrucoes(con, b: dict, obs_venda: bool) -> list[str]:
         if cfg["boleto_instrucao4"] == "mora_diaria":
             linhas.append(f"Após o vencimento cobrar mora diária de {_brl(arredondar(b['valor'] * juro / 100 / 30, 2))}.")
         else:
-            linhas.append(f"Após o vencimento cobrar juros de {f'{juro:g}'.replace('.', ',')}% ao mês.")
+            linhas.append(f"Após o vencimento cobrar juros de {f'{num_txt(juro)}'.replace('.', ',')}% ao mês.")
     if b.get("multa"):
-        multa = f"{b['multa']:g}".replace(".", ",")
+        multa = f"{num_txt(b['multa'])}".replace(".", ",")
         linhas.append(f"Após o vencimento cobrar multa de {multa}%.")
     if obs_venda and b.get("venda_id"):
         obs = con.execute("SELECT observacoes FROM vendas WHERE id = ?", (b["venda_id"],)).fetchone()

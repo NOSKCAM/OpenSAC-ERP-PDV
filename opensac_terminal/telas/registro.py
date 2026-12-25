@@ -4,7 +4,7 @@ from datetime import date
 from tkinter import messagebox, simpledialog, ttk
 
 from opensac_core.configuracao import CAMPOS_MAIUSCULOS
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, milhar, num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.ajuda import abrir_ajuda
 from opensac_terminal.telas.base import (
@@ -20,7 +20,7 @@ from opensac_terminal.telas.base import (
 )
 from opensac_terminal.telas.subitens import PainelEmbalagens
 
-OPCOES = {"tipo": ("", "Mercadoria para revenda", "Matéria-prima", "Embalagem", "Produto em processo", "Produto acabado",
+OPCOES = {"tipo": ("", "PRODUTO COMUM", "FARMACÊUTICO", "COMBUSTÍVEL", "FINANCEIRO", "Mercadoria para revenda", "Matéria-prima", "Embalagem", "Produto em processo", "Produto acabado",
                    "Subproduto", "Produto intermediário", "Material de uso e consumo", "Ativo imobilizado", "Serviço", "Outros"),
           "escala_relevante": ("", "Sim", "Não"),
           "origem": ("", "0 - Nacional", "1 - Estrangeira (importação direta)", "2 - Estrangeira (mercado interno)",
@@ -663,7 +663,7 @@ class JanelaRegistro(EdicaoComAviso, Janela):
                 pass  # sem detalhe a ficha continua utilizável
         c = det["ultima_compra"] or {}
         self.vars["ult_data"].set(_data_tela(c.get("data", "")))
-        self.vars["ult_qtd"].set(f"{c['quantidade']:g}".replace(".", ",") if c else "")
+        self.vars["ult_qtd"].set(f"{num_txt(c['quantidade'])}".replace(".", ",") if c else "")
         self.vars["ult_preco"].set(f"{c['custo_unitario']:.2f}".replace(".", ",") if c else "")
         self.grade_tabelas.delete(*self.grade_tabelas.get_children())
         for t in det["tabelas"]:
@@ -858,7 +858,11 @@ class JanelaRegistro(EdicaoComAviso, Janela):
                     self.vars[chave_c].set(opcao(opc).strip())
             if "comissao" in self.vars and not self.vars["comissao"].get().strip():
                 self.vars["comissao"].set("0,00")  # quase ninguém usa comissão: já vem zero (muda se quiser)
+        if self.chave == "produtos" and "tipo" in self.vars and not self.vars["tipo"].get() and (criando or not atual.get("servico")):
+            self.vars["tipo"].set("PRODUTO COMUM")  # como no original
         if self.layout:
+            if not self.novo_ativo:  # só vendo: 1.963.692,8, como no original (editando fica sem os pontos)
+                self.vars["estoque"].set(milhar(atual.get("estoque") or 0) if atual else "")
             self.vars["disponivel"].set(self.vars["estoque"].get())
             self._recalcular_markup()
             self._preencher_detalhe({} if criando else atual)
@@ -896,7 +900,7 @@ class JanelaRegistro(EdicaoComAviso, Janela):
             return f"{valor:.2f}".replace(".", ",")
         if chave in ("estoque", "estoque_minimo", "comissao", "icms", "peso_liquido", "peso_bruto", "qtd_tributavel",
                      "valor_pauta") and valor != "":
-            return f"{valor:g}".replace(".", ",")
+            return f"{num_txt(valor)}".replace(".", ",")
         if chave in ("ativo", "aviso_reposicao"):
             return "Sim" if valor in (1, True, "1", "Sim") else "Não"
         if chave == "fornecedor_id":
@@ -1078,8 +1082,8 @@ class JanelaRegistro(EdicaoComAviso, Janela):
             return False
         produto = self.registros[self.pos]
         resp = simpledialog.askstring("Alterar estoque", f"Novo estoque de {produto['descricao']} "
-                                      f"(hoje {produto['estoque']:g}):", parent=self,
-                                      initialvalue=f"{produto['estoque']:g}".replace(".", ","))
+                                      f"(hoje {num_txt(produto['estoque'])}):", parent=self,
+                                      initialvalue=f"{num_txt(produto['estoque'])}".replace(".", ","))
         if not resp:
             return False
         motivo = simpledialog.askstring("Alterar estoque", "Motivo (opcional, fica na consulta de alterações manuais):",
@@ -1114,7 +1118,7 @@ class JanelaRegistro(EdicaoComAviso, Janela):
             fator = next((e["fator"] for e in lista if e["nome"] == embalagem), 1.0)
             if criando:
                 atual = para_numero(self.vars["estoque"].get() or "0")
-                self.vars["estoque"].set(f"{atual + n * fator:g}".replace(".", ","))
+                self.vars["estoque"].set(f"{num_txt(atual + n * fator)}".replace(".", ","))
             else:
                 self.app.api.entrada_estoque(self.registros[self.pos]["id"], n, "" if embalagem == base else embalagem)
                 self.carregar()

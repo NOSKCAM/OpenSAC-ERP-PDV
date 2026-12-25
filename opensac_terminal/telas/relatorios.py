@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import Grade, Janela, abrir_arquivo, imprimir_arquivo
 from opensac_terminal.telas.registro import _data_banco, _data_tela
@@ -26,7 +27,7 @@ def formatar(valor, tipo: str) -> str:
         return f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     if tipo == "data":
         return _data_tela(valor)
-    return f"{valor:g}" if tipo == "num" else str(valor)
+    return f"{num_txt(valor)}" if tipo == "num" else str(valor)
 
 
 FORMAS = [("dinheiro", "Dinheiro"), ("pix", "PIX"), ("debito", "Cartão de débito"), ("credito", "Cartão de crédito"),

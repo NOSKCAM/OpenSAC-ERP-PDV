@@ -7,7 +7,16 @@ import re
 from datetime import date, datetime, timedelta
 
 from opensac_core import seguranca
-from opensac_core.dinheiro import BRUTO_ITEM_VENDA, TOTAL_ITEM_COMPRA, arred_sql, arredondar, dividir, preco_da_venda_sql, reais
+from opensac_core.dinheiro import (
+    BRUTO_ITEM_VENDA,
+    TOTAL_ITEM_COMPRA,
+    arred_sql,
+    arredondar,
+    dividir,
+    num_txt,
+    preco_da_venda_sql,
+    reais,
+)
 
 
 class ErroNegocio(Exception):
@@ -168,7 +177,7 @@ def _guardadas_com_produto(con, produto_id: int) -> str:
 
 
 def _falta_estoque(con, produto_id: int, prod, pedido: float) -> str:
-    return (f"estoque insuficiente de {prod['descricao']} (cód. {prod['codigo']}): tem {prod['estoque']:g}, pediu {pedido:g}"
+    return (f"estoque insuficiente de {prod['descricao']} (cód. {prod['codigo']}): tem {num_txt(prod['estoque'])}, pediu {num_txt(pedido)}"
             f"{_guardadas_com_produto(con, produto_id)} (para deixar ficar negativo: Configurações > Vendas > Permitir venda sem estoque disponível)")
 
 
@@ -354,7 +363,7 @@ def _linhas_venda(con, itens, orcamento, tabela_id=None, desc_max_usuario=None, 
             raise ErroNegocio(f"desconto inválido em '{prod['descricao']}' (máximo {reais(bruto)})")
         # 10% de R$ 0,55 são 5,5 centavos: o centavo arredondado para cima não é passar do máximo
         if bruto and desconto * 100 > desc_max * bruto + (0.999 if desc_max > 0 else 0.005):
-            raise ErroNegocio(f"desconto acima do máximo permitido ({desc_max:g}%) em '{prod['descricao']}'")
+            raise ErroNegocio(f"desconto acima do máximo permitido ({num_txt(desc_max)}%) em '{prod['descricao']}'")
         unidades = round(quantidade * fator, 6)
         conferir_limites(f"'{prod['descricao']}'", unidades, preco, bruto)
         if bloqueia_promo and _em_promocao(con, produto_id, prod, tabela_id) and (desconto or preco + 0.005 < padrao):
@@ -799,7 +808,7 @@ def avisos_da_venda(con, cliente_id, produto_ids) -> list[str]:
     for pid in produto_ids:
         p = con.execute("SELECT descricao, estoque, estoque_minimo FROM produtos WHERE servico = 0 AND id = ?", (pid,)).fetchone()
         if p and p["estoque_minimo"] > 0 and p["estoque"] <= p["estoque_minimo"]:
-            avisos.append(f"{p['descricao']}: estoque {p['estoque']:g} está no mínimo ({p['estoque_minimo']:g}) ou abaixo")
+            avisos.append(f"{p['descricao']}: estoque {num_txt(p['estoque'])} está no mínimo ({num_txt(p['estoque_minimo'])}) ou abaixo")
     return avisos
 
 
@@ -1490,8 +1499,8 @@ def _sair_do_estoque(con, compra_id: int) -> None:
     negativo = configuracao.obter(con, "venda_sem_estoque") == "1"
     for p in _somas_da_compra(con, compra_id):
         if not negativo and not p["servico"] and p["estoque"] < p["quantidade"] - 1e-6:
-            raise ErroNegocio(f"estoque insuficiente para estornar: {p['descricao']} tem {p['estoque']:g} e a compra trouxe "
-                              f"{p['quantidade']:g}")
+            raise ErroNegocio(f"estoque insuficiente para estornar: {p['descricao']} tem {num_txt(p['estoque'])} e a compra trouxe "
+                              f"{num_txt(p['quantidade'])}")
         custo = p["custo"]
         if medio:
             if p["estoque"] > p["quantidade"] + 1e-6:

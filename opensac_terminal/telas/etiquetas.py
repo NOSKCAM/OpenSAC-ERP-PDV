@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from opensac_core import etiqueta_lpr
 from opensac_core import etiquetas as E
+from opensac_core.dinheiro import num_txt
 from opensac_core.papeis import PAPEIS as _CAT
 from opensac_core.papeis import personalizado
 from opensac_terminal.cliente import ErroApi
@@ -188,7 +189,7 @@ class JanelaEtiquetas(Janela):
         self.folha_propria = "" if f["papel"] == "a4" else f["papel"]
         self.var_papel.set(_CAT["a4"]["nome"])
         for var, chave in ((self.var_col, "colunas"), (self.var_lin, "linhas"), (self.var_margem, "margem"), (self.var_espaco, "espaco")):
-            var.set(f"{f[chave]:g}")
+            var.set(f"{num_txt(f[chave])}")
         self.atualizar()
         messagebox.showinfo("Etiquetas", f"Modelo aberto como “{nome}”, com a folha de {f['colunas']} × {f['linhas']}.\n"
                             "Teste antes em papel comum." + ("\n\n" + "\n".join(m["avisos"]) if m["avisos"] else ""), parent=self)
@@ -341,7 +342,7 @@ class JanelaEtiquetas(Janela):
             return
         total = sum(q for _i, q, _r in self.fila)
         folhas = E.paginas_necessarias(max(total, 1), col, lin, comeco)
-        self.rotulo_info.config(text=f"Cada etiqueta: {g['largura_mm']:g} × {g['altura_mm']:g} mm · {g['por_folha']} por folha · "
+        self.rotulo_info.config(text=f"Cada etiqueta: {num_txt(g['largura_mm'])} × {num_txt(g['altura_mm'])} mm · {g['por_folha']} por folha · "
                                      f"{total} etiqueta(s) = {folhas} folha(s)")
         self._pintar(self.tela, min(300 / g["folha_larg_mm"], 298 / g["folha_alt_mm"]), comeco, g, total)
 
@@ -436,7 +437,7 @@ class JanelaMedidas(Janela):
         q.pack(fill="both", expand=True, padx=12, pady=12)
         ttk.Label(c, text="Copie as medidas da embalagem. Campo vazio: o OpenSAC calcula sozinho, usando a margem e o espaço da tela anterior.",
                   style="CardSuave.TLabel", wraplength=400).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
-        self.vars = {k: tk.StringVar(value=f"{dona.medidas[k]:g}" if k in dona.medidas else "") for k, _r in self.CAMPOS}
+        self.vars = {k: tk.StringVar(value=f"{num_txt(dona.medidas[k])}" if k in dona.medidas else "") for k, _r in self.CAMPOS}
         self.var_folha = tk.StringVar(value=dona.folha_propria)
         linhas = [(rot, self.vars[k]) for k, rot in self.CAMPOS] + [("Outro tamanho de folha (ex.: 180x280)", self.var_folha)]
         for n, (rot, var) in enumerate(linhas, 1):

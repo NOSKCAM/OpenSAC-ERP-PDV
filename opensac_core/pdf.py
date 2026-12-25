@@ -2,6 +2,8 @@
 
 Margens fixas e quebra de página automática: nada é desenhado fora da área útil.
 """
+from opensac_core.dinheiro import num_txt
+
 LARGURA, ALTURA = 595.28, 841.89            # A4 em pontos
 ALTURA_ROLO = 6000.0                        # folha "infinita" usada só enquanto o rolo é montado; depois é cortada
 MARGEM = 42.5                               # ≈ 15 mm em todos os lados
@@ -359,7 +361,7 @@ def pedido_pdf(con, venda_id: int, empresa: str = "OpenSAC", papel: str | None =
         itens = []
     dos_produtos = ramos.impressos_dos_produtos(con, venda_id)
     for i in itens:
-        q, pu = f"{i['q'] / i['fator']:g}", i["pu"] * i["fator"]
+        q, pu = f"{num_txt(i['q'] / i['fator'])}", i["pu"] * i["fator"]
         total_item = i["q"] * i["pu"] - i["desconto"]
         if estreito:
             d.texto_longo(f"{i['codigo'][:lc - 2 if lc > 8 else 6]} {i['descricao']}")
@@ -376,7 +378,7 @@ def pedido_pdf(con, venda_id: int, empresa: str = "OpenSAC", papel: str | None =
             if i["produto_id"] in dos_produtos:
                 d.texto((" " * lc + "  " + dos_produtos[i["produto_id"]])[:cols])
         if i["embalagem"]:
-            d.texto(f"{'' if estreito else ' ' * lc}  {q} {i['embalagem']} = {i['q']:g} {i['unidade'] or 'UN'}")
+            d.texto(f"{'' if estreito else ' ' * lc}  {q} {i['embalagem']} = {num_txt(i['q'])} {i['unidade'] or 'UN'}")
         if i["desconto"] and not sem_valores:
             d.texto(f"{'' if estreito else ' ' * lc}  desconto de {_brl(i['desconto'])}")
     d.linha()
@@ -456,7 +458,7 @@ def compra_pdf(con, compra_id: int, empresa: str = "OpenSAC") -> bytes:
     for i in c["itens"]:
         d.texto(f"{i['codigo'][:7]:<8}{i['descricao'][:larg - 1]:<{larg}}{i['quantidade']:>6g}{i['custo']:>8.2f}{i['total']:>9.2f}")
         if i["embalagem"]:
-            d.texto(f"{'':<8}  {i['quantidade']:g} {i['embalagem']} = {i['unidades']:g} (unidade do produto)")
+            d.texto(f"{'':<8}  {num_txt(i['quantidade'])} {i['embalagem']} = {num_txt(i['unidades'])} (unidade do produto)")
     d.linha()
     for rotulo, chave in (("Total produtos", "total_produtos"), ("Desconto", "desconto"), ("Frete", "frete"),
                           ("Outros valores", "outros"), ("Total IPI", "ipi")):

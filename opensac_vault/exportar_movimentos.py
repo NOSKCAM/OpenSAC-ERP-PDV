@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime
 
-from opensac_core.dinheiro import reais
+from opensac_core.dinheiro import num_txt, reais
 from opensac_vault import sac_comum as sc
 from opensac_vault.importar_movimentos import ORCAMENTO_ESPELHO
 from opensac_vault.pacote_sac import contas_nossas
@@ -312,7 +312,7 @@ def exportar_devolucoes(cur: Cursor, con, produtos, log: list[str]) -> int:
                     item[1] -= usa
                     falta = round(falta - usa, 3)
             if falta > 0.0005:
-                log.append(f"devolução {d['id']}: {falta:g} do produto {i['produto_id']} não achou o item na venda do original")
+                log.append(f"devolução {d['id']}: {num_txt(falta)} do produto {i['produto_id']} não achou o item na venda do original")
         con.execute(f"UPDATE {'devolucoes_abertas' if aberta else 'devolucoes'} SET sac_id = ? WHERE id = ?", (did, d["id"]))
         n += 1
     return n

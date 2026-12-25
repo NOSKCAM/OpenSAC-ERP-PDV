@@ -8,7 +8,7 @@ import uuid
 from tkinter import font as tkfont
 from tkinter import messagebox, simpledialog, ttk
 
-from opensac_core.dinheiro import arredondar, repartir_desconto
+from opensac_core.dinheiro import arredondar, num_txt, repartir_desconto
 from opensac_core.servicos import numero_visivel
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
@@ -298,7 +298,7 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             return False
         self.itens.append((produto, qtd, 0.0, None))
         preco = preco_linha(produto, None, self.precos_tabela)
-        self.rotulo_item.config(text=f"{produto['descricao']}   {qtd:g} × {brl_preco(preco)} = {brl(arredondar(preco * qtd, 2))}")
+        self.rotulo_item.config(text=f"{produto['descricao']}   {num_txt(qtd)} × {brl_preco(preco)} = {brl(arredondar(preco * qtd, 2))}")
         self.campo.limpar()
         self._redesenhar()
         self.campo.focar()
@@ -332,7 +332,7 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.grade.delete(*self.grade.get_children())
         for n, (produto, qtd, desconto, emb) in enumerate(self.itens):
             self.grade.insert("", "end", iid=str(n), values=(
-                n + 1, produto["codigo"], produto["descricao"], f"{qtd:g}", brl_preco(preco_linha(produto, emb, self.precos_tabela)),
+                n + 1, produto["codigo"], produto["descricao"], f"{num_txt(qtd)}", brl_preco(preco_linha(produto, emb, self.precos_tabela)),
                 brl(desconto) if desconto else "", brl(self._linha((produto, qtd, desconto, emb)))))
         if self.itens:
             self.grade.see(str(len(self.itens) - 1))

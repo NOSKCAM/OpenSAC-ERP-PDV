@@ -12,6 +12,19 @@ def arredondar(valor: float, casas: int = 2) -> float:
     return float(Decimal(str(round(valor, 6))).quantize(_CASAS[casas], ROUND_HALF_EVEN)) + 0.0
 
 
+def num_txt(valor: float) -> str:
+    """Quantidade, estoque ou porcentagem como texto, sem zeros à toa: 1963692.8, 2.5, 3. O formato "g" do Python só guarda 6
+    algarismos: 1963692,8 virava 1,96369e+06 e 10000,25 virava 10000,2."""
+    texto = f"{float(f'{float(valor):.12g}') + 0.0:.6f}".rstrip("0").rstrip(".")
+    return "0" if texto == "-0" else texto
+
+
+def milhar(valor: float) -> str:
+    """Para só mostrar, como no original: 1.963.692,8."""
+    inteiro, _, casas = num_txt(valor).partition(".")
+    return ("-" if inteiro[0] == "-" else "") + f"{abs(int(inteiro)):,}".replace(",", ".") + ("," + casas if casas else "")
+
+
 def centavos(valor: float) -> int:
     """O valor em centavos inteiros, com a mesma conta da função SP_Round do banco do original (meio centavo vai para o par)."""
     v = abs(valor * 100)

@@ -4,6 +4,7 @@ import uuid
 from datetime import date, datetime
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.opcoes_locais import colunas_extras, opcao, valor_coluna
@@ -155,7 +156,7 @@ class JanelaDevolucao(Janela):
         self.arvore_vendas.delete(*self.arvore_vendas.get_children())
         for v in vendas:
             self.arvore_vendas.insert("", "end", iid=str(v["venda_id"]), values=(
-                v["venda_id"], v["data"], v["cliente"] or "consumidor", f"{v['vendida']:g}", f"{v['disponivel']:g}"))
+                v["venda_id"], v["data"], v["cliente"] or "consumidor", f"{num_txt(v['vendida'])}", f"{num_txt(v['disponivel'])}"))
         if not vendas:
             self.titulo_itens.config(text="Nenhuma venda recente com esse produto para devolver.")
 
@@ -184,8 +185,8 @@ class JanelaDevolucao(Janela):
         for item in self.itens:
             iid = str(item["produto_id"])
             self.arvore_itens.insert("", "end", iid=iid, values=(
-                f"{item['codigo']} · {item['descricao']}", f"{item['vendida']:g}", f"{item['devolvida']:g}",
-                f"{item['disponivel']:g}", brl(item["preco"]),
+                f"{item['codigo']} · {item['descricao']}", f"{num_txt(item['vendida'])}", f"{num_txt(item['devolvida'])}",
+                f"{num_txt(item['disponivel'])}", brl(item["preco"]),
                 *(valor_coluna(por_id.get(item["produto_id"], {}), c[0], brl) for c in self.extras)))
             if escolhido and escolhido["id"] == item["produto_id"]:
                 self.arvore_itens.selection_set(iid)
@@ -219,7 +220,7 @@ class JanelaDevolucao(Janela):
         except ErroApi as e:
             messagebox.showerror("Devolução", str(e), parent=self)
             return None
-        messagebox.showinfo("Devolução", f"Guardado: {qtd:g} × {item['descricao']}.\nPara terminar, abra Devoluções abertas (F4) e conclua.",
+        messagebox.showinfo("Devolução", f"Guardado: {num_txt(qtd)} × {item['descricao']}.\nPara terminar, abra Devoluções abertas (F4) e conclua.",
                             parent=self)
         return r
 
@@ -239,7 +240,7 @@ class JanelaDevolucao(Janela):
         except ValueError:
             messagebox.showinfo("Devolução", "Data inválida (use DD/MM/AAAA).", parent=self)
             return None
-        if not messagebox.askyesno("Devolução", f"Devolver {qtd:g} × {item['descricao']} da venda {self.venda_id}?\n"
+        if not messagebox.askyesno("Devolução", f"Devolver {num_txt(qtd)} × {item['descricao']} da venda {self.venda_id}?\n"
                                    f"Valor: {brl(qtd * item['preco'])}. O produto volta ao estoque.", parent=self):
             return None
         try:
@@ -346,7 +347,7 @@ class JanelaDevolucoesAbertas(Janela):
         for d in self.linhas:
             self.grade.insert("", "end", iid=str(d["id"]), values=(
                 d["id"], "/".join(reversed(d["data"].split("-"))), d["venda_id"], d["cliente"] or "consumidor", d["vendedor"],
-                ", ".join(f"{i['quantidade']:g} × {i['descricao']}" for i in d["itens"]), brl(d["valor"]), d["motivo"] or ""))
+                ", ".join(f"{num_txt(i['quantidade'])} × {i['descricao']}" for i in d["itens"]), brl(d["valor"]), d["motivo"] or ""))
         if self.linhas:
             self.grade.selection_set(str(self.linhas[0]["id"]))
             self.grade.focus(str(self.linhas[0]["id"]))

@@ -24,6 +24,7 @@ from opensac_vault.importar_movimentos import (
     importar_promocoes,
     importar_vinculos,
 )
+from opensac_vault.sac_comum import TIPOS_PRODUTO
 
 BLOCO = 250            # registros por bloco comparado
 VENDAS_RECENTES = 5000  # na volta rápida confere só as últimas; a conferência geral olha todas
@@ -323,6 +324,9 @@ def _produtos(fb, con, log: list[str], so_marcar: bool = False, tudo: bool = Tru
         if pid in aqui:
             if not dados["servico"]:  # a tela dele não desmarca serviço: o que foi marcado aqui fica
                 del dados["servico"]
+            if "tipo" not in dados:  # voltou a comum lá: só apaga o tipo que é dele, não o que foi escolhido entre os nossos
+                con.execute(f"UPDATE produtos SET tipo = NULL WHERE id = ? AND tipo IN ({', '.join('?' * len(TIPOS_PRODUTO))})",
+                            (aqui[pid], *TIPOS_PRODUTO.values()))
             con.execute(f"UPDATE OR IGNORE produtos SET {', '.join(f'{c} = ?' for c in dados)} WHERE id = ?", [*dados.values(), aqui[pid]])
         else:
             con.execute(f"INSERT OR IGNORE INTO produtos ({', '.join(dados)}, sac_id) VALUES ({', '.join('?' * (len(dados) + 1))})",

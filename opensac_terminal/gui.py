@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import messagebox, ttk
 
+from opensac_core.dinheiro import num_txt
 from opensac_terminal import erros
 from opensac_terminal.cliente import ClienteApi, ErroApi
 from opensac_terminal.opcoes_locais import (
@@ -562,7 +563,7 @@ class App(tk.Tk):
             return None
         if not s["pedir"]:
             return False
-        quando = f"O último backup foi há {s['horas']:g} horas." if s["ultimo"] else "Nenhum backup foi feito ainda."
+        quando = f"O último backup foi há {num_txt(s['horas'])} horas." if s["ultimo"] else "Nenhum backup foi feito ainda."
         if not (perguntar or messagebox.askyesno)("Backup", f"{quando}\n\nFazer um backup agora?\n(Pasta{'' if self.neste_servidor() else ' no servidor'}: {s['pasta']})"):
             return False
         return self.fazer_backup()
@@ -1150,8 +1151,8 @@ class App(tk.Tk):
             return []
         linhas = []
         for r in repor[:15]:
-            estoque = f"{r['estoque']:g}".replace(".", ",")
-            minimo = f", mínimo {r['estoque_minimo']:g}".replace(".", ",") if r["estoque_minimo"] else ""
+            estoque = f"{num_txt(r['estoque'])}".replace(".", ",")
+            minimo = f", mínimo {num_txt(r['estoque_minimo'])}".replace(".", ",") if r["estoque_minimo"] else ""
             linhas.append(f"• {r['descricao']} (estoque {estoque}{minimo}) → {r['fornecedor'] or 'sem fornecedor'}")
         if len(repor) > 15:
             linhas.append(f"… e mais {len(repor) - 15}")

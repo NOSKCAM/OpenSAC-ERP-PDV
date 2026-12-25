@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from urllib.parse import quote
 
+from opensac_core.dinheiro import num_txt
 from opensac_core.servicos import ErroNegocio
 
 MAX_ITENS = 10_000  # só trava engano (o original não tem limite)
@@ -26,7 +27,7 @@ def telefone_whatsapp(telefone: str) -> str:
 
 
 def _qtd(q: float) -> str:
-    return f"{q:g}".replace(".", ",")
+    return f"{num_txt(q)}".replace(".", ",")
 
 
 def cabecalho_automatico(lista: dict, empresa: str = "") -> str:

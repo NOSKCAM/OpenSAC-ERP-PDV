@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from opensac_core.dinheiro import dividir
+from opensac_core.dinheiro import dividir, num_txt
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.bancario import _iso, _tela
@@ -159,7 +159,7 @@ class DialogoConta(_Dialogo):
                                        so_leitura=travada)
         self.v_venc, _ = self.campo(4, 2, "Vencimento", _tela(c.get("vencimento") or ""), 11, so_leitura=travada)
         self.v_valor, _ = self.campo(4, 3, "Valor", _dinheiro(c["valor"]) if c else "", 12, so_leitura=travada)
-        self.v_juro, _ = self.campo(4, 4, "Juro (% ao mês)", f"{c.get('juro_mensal') or 0:g}".replace(".", ","), 8)
+        self.v_juro, _ = self.campo(4, 4, "Juro (% ao mês)", f"{num_txt(c.get('juro_mensal') or 0)}".replace(".", ","), 8)
         self.v_obs, _ = self.campo(6, 0, "Observações", c.get("observacao") or "", 40, span=5)
         if travada:
             ttk.Label(self.c, text="Conta já " + ("recebida" if tipo == "receber" else "paga") +
@@ -234,7 +234,7 @@ class DialogoReceber(_Dialogo):
         self.campo(2, 0, "Emissão", _tela(conta.get("emissao") or ""), 11, so_leitura=True)
         self.campo(2, 1, "Vencimento", _tela(conta["vencimento"]), 11, so_leitura=True)
         self.campo(2, 2, "Valor sem juro", _dinheiro(conta["saldo"]), 12, so_leitura=True)
-        self.v_taxa, e_taxa = self.campo(2, 3, "Juro (% ao mês)", f"{conta.get('juro_mensal') or 0:g}".replace(".", ","), 8)
+        self.v_taxa, e_taxa = self.campo(2, 3, "Juro (% ao mês)", f"{num_txt(conta.get('juro_mensal') or 0)}".replace(".", ","), 8)
         self.v_data, e_data = self.campo(4, 0, f"Data do {'recebimento' if tipo == 'receber' else 'pagamento'}",
                                          _tela(date.today().isoformat()), 11,
                                          so_leitura=tipo == "receber" and (getattr(janela.app, "prefs", None) or {}).get(
@@ -484,7 +484,7 @@ class JanelaItensDaConta(Janela):
         ligar_ficha_produto(self.grade, app)
         for i in dados["itens"]:
             self.grade.insert("", "end", values=(i["codigo"], i["descricao"], i.get("unidade") or "",
-                                                 f"{i['quantidade']:g}".replace(".", ","), _dinheiro(i["preco"]), _dinheiro(i["total"])))
+                                                 f"{num_txt(i['quantidade'])}".replace(".", ","), _dinheiro(i["preco"]), _dinheiro(i["total"])))
         self.bind("<Escape>", lambda _e: self.destroy())
 
 
@@ -983,7 +983,7 @@ class DialogoFiscalItem(_Dialogo):
         atual = produto.get("fiscal") or {}
         def txt(chave):
             v = atual.get(chave, produto.get(chave))
-            return "" if v in (None, "") else f"{v:g}".replace(".", ",") if isinstance(v, (int, float)) else str(v)
+            return "" if v in (None, "") else f"{num_txt(v)}".replace(".", ",") if isinstance(v, (int, float)) else str(v)
         self.vars = {}
         if comissao:
             self.vars["comissao"], e = self.campo(0, 0, "Comissão (%)", txt("comissao"), 8)

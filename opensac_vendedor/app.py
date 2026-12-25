@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, num_txt
 from opensac_terminal.busca import filtrar_pessoas, filtrar_produtos
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.base import (
@@ -40,7 +40,7 @@ def _data_br(iso: str) -> str:
 
 
 def _num_br(n: float, casas: int | None = None) -> str:
-    return (f"{n:g}" if casas is None else f"{n:.{casas}f}").replace(".", ",")
+    return (f"{num_txt(n)}" if casas is None else f"{n:.{casas}f}").replace(".", ",")
 
 
 def _ajuda(mestre, topico: str = "portatil"):

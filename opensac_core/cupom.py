@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import textwrap
 
+from opensac_core.dinheiro import num_txt
 from opensac_core.etiquetas import MM, ErroEtiqueta
 from opensac_core.pdf import LARGURA_COURIER, Documento
 
@@ -225,9 +226,9 @@ def dados_da_venda(con, venda_id: int, empresa: str) -> dict:
     casas = int(configuracao.obter(con, "casas_preco"))
     itens, dos_produtos = [], ramos.impressos_dos_produtos(con, venda_id)
     for i in itens_impressos(con, v):
-        q = f"{i['q'] / i['fator']:g}"
+        q = f"{num_txt(i['q'] / i['fator'])}"
         extras = (["  " + dos_produtos[i["produto_id"]]] if i["produto_id"] in dos_produtos else []) + \
-                 ([f"  {q} {i['embalagem']} = {i['q']:g} {i['unidade'] or 'UN'}"] if i["embalagem"] else []) + \
+                 ([f"  {q} {i['embalagem']} = {num_txt(i['q'])} {i['unidade'] or 'UN'}"] if i["embalagem"] else []) + \
                  ([f"  desconto de {_brl(i['desconto'])}"] if i["desconto"] else [])
         itens.append({"codigo": i["codigo"], "descricao": i["descricao"], "qtd": q, "preco": _preco(i["pu"] * i["fator"], casas),
                       "total": i["q"] * i["pu"] - i["desconto"], "extras": extras})
