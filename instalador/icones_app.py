@@ -12,7 +12,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 MENU = RAIZ / "opensac_terminal" / "assets" / "icones" / "menu"
-DO_MENU = {"vendas": "vendas", "clientes": "clientes", "contas": "contas_receber", "produtos": "produtos", "compras": "compras",
+DO_MENU = {"vender": "vendas", "clientes": "clientes", "contas": "contas_receber", "pagar": "contas_pagar", "produtos": "produtos", "compras": "compras",
            "fornecedores": "fornecedores", "devolucao": "devolucao", "promocoes": "promocoes", "banco": "movimento_bancario",
            "telefones": "telefones", "listas": "listas", "manual": "manual", "tabelas": "consultar_precos", "conta": "trocar_usuario"}
 AZ, CZ, VD, VC, AM, LR, VM, RX, BR = "#3b8fe0", "#dce6f0", "#22a565", "#b9ecd0", "#ffc93c", "#f0913a", "#e5484d", "#8b5cf6", "#fff"
@@ -41,8 +41,8 @@ def folha(x=9, y=4, w=26, h=36, cor=BR):
 BARRAS = "M{0} 14v20M{1} 14v20M{2} 14v20"
 DESENHOS = {
     "inicio": t("M9 22v19a2 2 0 0 0 2 2h26a2 2 0 0 0 2-2V22", BR) + t("M4 25L24 6l20 19-3.5 3.5L24 13 7.500 28.500z", VD) + r(19, 28, 10, 15, LR) + c(26, 36, .8, BR) + r(33, 7, 5, 8, AM, 1),
-    "vender": r(13, 3, 22, 14, BR) + r(16, 6, 16, 7, VC, 1) + t("M8 20h32l4 16H4z", AZ) + r(4, 35, 40, 9, "#5b6b80") + r(19, 38, 10, 2.500, CZ, 1)
-              + "".join(r(x, y, 5, 3.500, cor, 1) for y, l in ((23, (BR, BR, AM)), (29, (BR, BR, VD))) for x, cor in zip((13, 21.500, 30), l, strict=True)),
+    "vendas": t("M8 4l3.500 3L15 4l3.500 3L22 4l3.500 3L29 4l3 3v32l-3 3-3.500-3-3.500 3-3.500-3-3.500 3-3.500-3L8 42z", BR) + r(13, 12, 14, 5, VC, 1) + t("M13 22h8M13 27h11M13 32h6")
+              + c(35, 33, 10, VD) + t("M30 33l3.500 3.500 6.500-7", "none", 'stroke="#fff" stroke-width="3"'),
     "mais": "".join(r(x, y, 16, 16, cor, 5) for x, y, cor in ((5, 5, AZ), (27, 5, VD), (5, 27, AM), (27, 27, RX))),
     "caixa": r(5, 24, 38, 18, "#5b6b80", 3) + r(9, 28, 30, 9, BR) + t("M10 24l4-10h20l4 10z", CZ) + r(12, 6, 20, 14, VC, 2) + c(22, 13, 4, VD) + c(36, 13, 7, AM) + cifrao(36, 13, .8) + r(20, 31, 8, 3, AM, 1),
     "relatorios": folha() + r(14, 26, 4, 9, AZ, 1) + r(20, 20, 4, 15, VD, 1) + r(26, 23, 4, 12, LR, 1) + t("M14 12h10M14 16h6") + c(37, 36, 8, AM) + t("M37 36v-8a8 8 0 0 1 8 8z", RX),

@@ -6,7 +6,7 @@ import csv
 import io
 from datetime import date
 
-from opensac_core.dinheiro import arred_sql
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arred_sql, arredondar
 from opensac_core.servicos import ErroNegocio
 
 
@@ -42,7 +42,7 @@ def limite_linhas(con) -> int:
     return int(configuracao.obter(con, "relatorio_max_linhas") or 5000)
 
 
-_ITEM = f"({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto)"
+_ITEM = f"({BRUTO_ITEM_VENDA} - i.desconto)"
 
 
 def vendas_por_vendedor(con, de=None, ate=None):
@@ -78,7 +78,9 @@ def lucro(con, de=None, ate=None):
 def estoque(con, de=None, ate=None):
     linhas = _rows(con, "SELECT codigo, descricao, unidade, estoque, estoque_minimo, "
                         "MAX(estoque_minimo - estoque, 0) comprar, custo, "
-                        "ROUND(estoque * custo, 2) valor FROM produtos WHERE ativo = 1 AND servico = 0 ORDER BY descricao")
+                        "0.0 valor FROM produtos WHERE ativo = 1 AND servico = 0 ORDER BY descricao")
+    for l in linhas:
+        l["valor"] = arredondar(l["estoque"] * (l["custo"] or 0))  # em Python: o estoque pode ser negativo
     return _pronto("Posição de estoque", [("codigo", "Código", "texto"), ("descricao", "Produto", "texto"), ("unidade", "Un.", "texto"),
                                           ("estoque", "Estoque", "num"), ("estoque_minimo", "Mínimo", "num"),
                                           ("comprar", "Comprar", "num"),

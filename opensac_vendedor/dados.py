@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+from opensac_core.dinheiro import arredondar
 from opensac_core.vendedor_externo import (
     FORMATO_IDA,
     FORMATO_VOLTA,
@@ -182,9 +183,9 @@ class Base:
             raise ErroVendedor(f"desconto máximo liberado: {teto:g}%")
         if pct and prod.get("sem_desconto") and not livre:
             raise ErroVendedor(f"{prod['descricao']} está em promoção: não aceita desconto")
-        bruto = round(preco * q, 2)
+        bruto = arredondar(preco * q)  # a mesma conta do escritório
         # o centavo arredondado para cima não pode passar do desconto máximo
-        desconto = min(round(bruto * pct / 100, 2), math.floor(round(bruto * teto, 4) + 1e-6) / 100)
+        desconto = min(arredondar(bruto * pct / 100), math.floor(round(bruto * teto, 4) + 1e-6) / 100)
         return {"produto_id": prod["id"], "codigo": prod["codigo"], "descricao": prod["descricao"], "quantidade": q, "preco": preco,
                 "desconto": desconto, "desconto_pct": pct, "total": round(bruto - desconto, 2)}
 

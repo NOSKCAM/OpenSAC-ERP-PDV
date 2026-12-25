@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 from opensac_core import financeiro
-from opensac_core.dinheiro import arred_sql
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, TOTAL_ITEM_COMPRA
 from opensac_core.relatorios_gerais import _periodo, _pronto, limite_linhas
 from opensac_core.servicos import ErroNegocio
 
@@ -188,13 +188,13 @@ def itens_de(con, origem: str, numero: int) -> dict:
                           "FROM vendas v LEFT JOIN vendedores vd ON vd.id = v.vendedor_id WHERE v.id = ?",
                           (numero,)).fetchone()
         itens = con.execute("SELECT p.codigo, p.descricao, p.unidade, i.quantidade, i.preco_unitario preco, "
-                            f"{arred_sql('i.quantidade * i.preco_unitario')} total FROM itens_venda i "
+                            f"ROUND({BRUTO_ITEM_VENDA} - i.desconto, 2) total FROM itens_venda i "
                             "JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id = ? ORDER BY i.id", (numero,))
     else:
         cab = con.execute("SELECT c.id, c.data, c.total, COALESCE(c.observacoes, '') observacoes, '' vendedor "
                           "FROM compras c WHERE c.id = ?", (numero,)).fetchone()
         itens = con.execute("SELECT p.codigo, p.descricao, p.unidade, i.quantidade, i.custo_unitario preco, "
-                            f"{arred_sql('i.quantidade * i.custo_unitario')} total FROM itens_compra i "
+                            f"ROUND({TOTAL_ITEM_COMPRA}, 2) total FROM itens_compra i "
                             "JOIN produtos p ON p.id = i.produto_id WHERE i.compra_id = ? ORDER BY i.id", (numero,))
     if cab is None:
         raise ErroNegocio(f"a {origem} {numero} não existe mais")

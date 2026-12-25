@@ -27,7 +27,7 @@ const TABELAS = {
     ["Pago", (c) => c.total_recebido || c.pago || c.valor, "din"], ["Forma", (c) => c.forma_recebimento]] },
   venda: { attr: "item", fixa: true, colunas: [["Código", (i) => i.produto.codigo], ["Descrição", (i) => i.produto.descricao, "larga"], ["Un.", (i) => i.produto.unidade],
     ["Quantidade", (i) => i.qtd, "num", (i) => `<div class="qtd"><button data-menos="${i.produto.id}" aria-label="Menos">−</button><span class="num">${qtdBr(i.qtd)}</span><button data-mais="${i.produto.id}" aria-label="Mais">+</button></div>`],
-    ["Preço", (i) => precoVenda(i.produto), "din"], ["Desconto", (i) => i.desconto || 0, "din"], ["Total", (i) => precoVenda(i.produto) * i.qtd - (i.desconto || 0), "din"]] },
+    ["Preço", (i) => precoVenda(i.produto), "din"], ["Desconto", (i) => i.desconto || 0, "din"], ["Total", (i) => arredondar(precoVenda(i.produto) * i.qtd) - (i.desconto || 0), "din"]] },
 };
 const ordemDe = {}, marcadaEm = {};
 const comparar = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a ?? "").localeCompare(String(b ?? ""), "pt-BR", { numeric: true }));
@@ -107,6 +107,7 @@ function abrirMenuPc(botao) {
   caixa.innerHTML = itens.filter((k, n) => k || (n && itens[n - 1] && itens.slice(n).some(Boolean))).map((k) => (k ? `<button role="menuitem" data-pc="${k}">${nomeDe(k)}${k.startsWith("acao:") && ACOES_PC[k.slice(5)][2] ? `<kbd>${ACOES_PC[k.slice(5)][2]}</kbd>` : ""}</button>` : "<hr>")).join("");
   botao.after(caixa); botao.setAttribute("aria-expanded", "true");
 }
+const TRACO_PAGAR = '<path d="M6 2h9l5 5v15H6zM15 2v5h5M10 12h6M10 17h6"/>';  // “A pagar”: papel com sinal de menos, diferente do “A receber”
 let faixaPronta = "";
 function aplicarTelaGrande() {
   const raiz = document.documentElement, ligada = emTabela();
@@ -116,7 +117,7 @@ function aplicarTelaGrande() {
   if (chave !== faixaPronta) {
     faixaPronta = chave;
     const tracos = Object.fromEntries(opcoesMais().map(([k, , , t]) => [k, t]));
-    $("faixaPc").innerHTML = itens.map(([k, t]) => { const tela = k.split(":")[0]; return `<button data-pc="${k}" title="${t}">${iconeTela(tela, TRACO_BARRA[tela] || tracos[tela])}<span>${t}</span></button>`; }).join("");
+    $("faixaPc").innerHTML = itens.map(([k, t]) => { const tela = k === "contas:pagar" ? "pagar" : k.split(":")[0]; return `<button data-pc="${k}" title="${t}">${iconeTela(tela, tela === "pagar" ? TRACO_PAGAR : TRACO_BARRA[tela] || tracos[tela])}<span>${t}</span></button>`; }).join("");
   }
   const atual = abaAtual === "contas" ? "contas:" + (modoContas === "pagar" ? "pagar" : "receber") : abaAtual;
   $("faixaPc").querySelectorAll("button").forEach((b) => { if (b.dataset.pc === atual) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });

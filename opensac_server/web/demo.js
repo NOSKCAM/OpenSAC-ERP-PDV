@@ -327,8 +327,12 @@
       if (q.get("id")) return comForn(listas.find((l) => l.id === Number(q.get("id"))));
       return listas.map((l) => ({ ...comForn(l), itens: l.itens.length })).sort((a, b) => a.enviada - b.enviada || b.id - a.id);
     },
-    "/api/listas/whatsapp": (q) => { const l = d.listas.find((x) => x.id === Number(q.get("id")));
-      const texto = "Pedido:\n" + l.itens.map((i) => `${i.quantidade} ${i.unidade} ${i.descricao}`).join("\n");
+    "/api/listas/contatos": (q) => {
+      const usados = (d.listas || []).filter((l) => l.contato && String(l.fornecedor_id) === q.get("fornecedor_id")).map((l) => ({ nome: l.contato, telefone: l.telefone || "" }));
+      return { contatos: usados.filter((c, n) => usados.findIndex((x) => x.nome === c.nome) === n), empresa: (d.config || {}).empresa_nome || "Loja de exemplo" }; },
+    "/api/listas/whatsapp": (q) => { const l = d.listas.find((x) => x.id === Number(q.get("id"))), f = fornecedores().find((x) => x.id === Number(l.fornecedor_id));
+      const cabecalho = l.cabecalho || [f ? `*Lista para ${f.nome}*` : `*Lista: ${l.nome}*`, l.contato && "Contato: " + l.contato, "De: " + ((d.config || {}).empresa_nome || "Loja de exemplo")].filter(Boolean).join("\n");
+      const texto = cabecalho + "\n\n" + l.itens.map((i) => `${i.quantidade} ${i.unidade} ${i.descricao}`).join("\n");
       return { texto, link: "https://wa.me/?text=" + encodeURIComponent(texto) }; },
   });
   Object.assign(POST, {

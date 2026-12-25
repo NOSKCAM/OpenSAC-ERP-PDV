@@ -7,7 +7,7 @@ import json
 from datetime import date
 
 from opensac_core import configuracao
-from opensac_core.dinheiro import arred_sql, arredondar, reais
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arredondar, reais
 from opensac_core.servicos import ErroNegocio, filtro_de_movimento
 
 
@@ -26,7 +26,7 @@ def itens_devolviveis(con, venda_id: int) -> list[dict]:
     devolvidas = quantidades_devolvidas(con, venda_id)
     linhas = con.execute(
         "SELECT i.produto_id, p.codigo, p.descricao, SUM(i.quantidade) vendida, "
-        f"SUM({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto) / SUM(i.quantidade) preco "
+        f"SUM({BRUTO_ITEM_VENDA} - i.desconto) / SUM(i.quantidade) preco "
         "FROM itens_venda i JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id = ? "
         "GROUP BY i.produto_id ORDER BY MIN(i.id)", (venda_id,)).fetchall()
     saida = []
@@ -64,10 +64,19 @@ def _abater_parcelas(con, venda_id: int, valor: float) -> tuple[float, list[dict
                          "ORDER BY parcela DESC, id DESC", (venda_id,)).fetchall():
         if valor - abatido <= 0.005:
             break
+        preso = ("um cheque ainda não baixado: exclua o cheque (ele volta para o cliente)" if con.execute(
+                     "SELECT 1 FROM cheques WHERE titulo_id = ? AND situacao IN ('carteira', 'depositado')", (t["id"],)).fetchone()
+                 else "um boleto em aberto: cancele o boleto" if con.execute(
+                     "SELECT 1 FROM boletos WHERE titulo_id = ? AND cancelado = 0 AND recebido_em IS NULL", (t["id"],)).fetchone() else "")
+        if preso:  # diminuir a parcela por baixo do cheque ou do boleto deixaria os dois sem poder ser baixados
+            raise ErroNegocio(f"a parcela {t['parcela']} desta venda tem {preso} antes de devolver o produto")
         tira = round(min(t["valor"] - t["pago"], valor - abatido), 2)
         novo = round(t["valor"] - tira, 2)
         antes.append({**dict(t), "_tirado": tira})
         if novo <= 0.005 and t["pago"] == 0:
+            antes[-1]["_cheques"] = [c[0] for c in con.execute("SELECT id FROM cheques WHERE titulo_id = ? ORDER BY id", (t["id"],))]
+            con.execute("UPDATE cheques SET titulo_id = NULL WHERE titulo_id = ?", (t["id"],))  # só sobrou o devolvido pelo banco
+            con.execute("DELETE FROM boletos WHERE titulo_id = ?", (t["id"],))  # e o boleto cancelado
             con.execute("DELETE FROM titulos WHERE id = ?", (t["id"],))
         else:
             con.execute("UPDATE titulos SET valor = ?, quitado = ? WHERE id = ?",
@@ -148,7 +157,7 @@ def devolver(con, venda_id: int, itens: list[tuple[int, float]], motivo: str | N
                     "movimento_id = ?, parcelas_antes = ? WHERE id = ?",
                     (valor, abatido, a_devolver, caixa_id if movimento else None, movimento, json.dumps(antes), _refazer))
         for produto_id, qtd in pedidas.items():
-            con.execute("UPDATE produtos SET estoque = estoque + ? WHERE id = ?", (qtd, produto_id))
+            con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (qtd, produto_id))
         con.commit()
         return {"id": _refazer, "valor": valor, "abatido": abatido, "a_devolver": a_devolver, "saiu_do_caixa": bool(movimento)}
     dev = con.execute("INSERT INTO devolucoes (venda_id, data, motivo, valor, abatido, a_devolver, chave, caixa_id, "
@@ -158,11 +167,30 @@ def devolver(con, venda_id: int, itens: list[tuple[int, float]], motivo: str | N
     for produto_id, qtd in pedidas.items():
         con.execute("INSERT INTO itens_devolucao (devolucao_id, produto_id, quantidade, preco_unitario) VALUES (?,?,?,?)",
                     (dev, produto_id, qtd, disponiveis[produto_id]["preco"]))
-        con.execute("UPDATE produtos SET estoque = estoque + ? WHERE id = ?", (qtd, produto_id))
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (qtd, produto_id))
     if _aberta:  # junto com a devolução: ou as duas coisas, ou nenhuma
         con.execute("UPDATE devolucoes_abertas SET concluida = 1 WHERE id = ?", (_aberta,))
     con.commit()
     return {"id": dev, "valor": valor, "abatido": abatido, "a_devolver": a_devolver, "saiu_do_caixa": bool(movimento)}
+
+
+def _nova_conta(con, t, valor: float, mae: int | None) -> None:
+    con.execute("INSERT INTO titulos (tipo, origem_id, parte, parcela, valor, vencimento, documento, emissao, juro_mensal, observacao, "
+                "titulo_origem_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (t["tipo"], t["origem_id"], t["parte"], t["parcela"], valor, t["vencimento"],
+                                                                     t["documento"], t["emissao"], t["juro_mensal"], t["observacao"], mae))
+
+
+def _resto(con, t, valor: float) -> None:
+    """A parcela já foi recebida: o que volta a ser devido vira a conta restante dela, igual a um recebimento em parte. Reabrir a
+    parcela recebida fazia o próximo recebimento apagar o anterior do caixa."""
+    filha = con.execute("SELECT id, quitado FROM titulos WHERE titulo_origem_id = ?", (t["id"],)).fetchone()
+    if filha and not filha["quitado"]:
+        con.execute("UPDATE titulos SET valor = ROUND(valor + ?, 2) WHERE id = ?", (valor, filha["id"]))
+    elif filha:
+        con.execute("UPDATE titulos SET valor = ROUND(valor + ?, 2) WHERE id = ?", (valor, filha["id"]))
+        _resto(con, con.execute("SELECT * FROM titulos WHERE id = ?", (filha["id"],)).fetchone(), valor)
+    else:
+        _nova_conta(con, t, valor, t["id"])
 
 
 def _voltar_parcelas(con, dev) -> None:
@@ -172,16 +200,35 @@ def _voltar_parcelas(con, dev) -> None:
         raise ErroNegocio("esta devolução foi feita antes de o programa guardar as parcelas: não dá para estornar sozinho. "
                           "Lance a conta de novo em Contas a receber")
     colunas = [r[1] for r in con.execute("PRAGMA table_info(titulos)")]
+    criadas: set[int] = set()
     for t in antes:
-        tirado = t.pop("_tirado")
-        atual = con.execute("SELECT valor, pago, origem_id FROM titulos WHERE id = ?", (t["id"],)).fetchone()
-        if atual and atual["origem_id"] == t["origem_id"]:
-            novo = round(atual["valor"] + tirado, 2)
-            con.execute("UPDATE titulos SET valor = ?, quitado = ? WHERE id = ?", (novo, int(atual["pago"] + 0.005 >= novo), t["id"]))
+        tirado, os_cheques = t.pop("_tirado"), t.pop("_cheques", [])
+        atual = con.execute("SELECT * FROM titulos WHERE id = ?", (t["id"],)).fetchone()
+        mesma = bool(atual and atual["id"] not in criadas and (atual["origem_id"], atual["parcela"]) == (t["origem_id"], t["parcela"]))
+        if not mesma and t.get("titulo_origem_id"):  # era o resto de uma conta recebida em parte, e esse recebimento já foi estornado
+            mae = con.execute("SELECT * FROM titulos WHERE tipo = 'receber' AND origem_id = ? AND parcela = ? AND parte = ? AND quitado = 0 "
+                              "ORDER BY id = ? DESC, id LIMIT 1", (t["origem_id"], t["parcela"], t["parte"], t["titulo_origem_id"])).fetchone()
+            if mae:
+                atual, mesma = mae, True
+            elif not con.execute("SELECT 1 FROM titulos WHERE id = ? AND COALESCE(forma_recebimento, '') <> 'cancelada'",
+                                 (t["titulo_origem_id"],)).fetchone():  # presa a uma conta cancelada, sumiria ao desfazer o cancelamento
+                t["titulo_origem_id"] = None
+        if mesma:
+            if atual["quitado"] and atual["forma_recebimento"] == "cancelada":  # o cancelamento perdoou só o que ela valia na hora
+                _nova_conta(con, atual, tirado, None)
+                continue
+            con.execute("UPDATE titulos SET valor = ? WHERE id = ?", (round(atual["valor"] + tirado, 2), atual["id"]))
+            if atual["quitado"]:
+                _resto(con, atual, tirado)
             continue
         t["valor"] = tirado
+        t["sac_id"] = None  # no Tecnobyte ela foi apagada junto: entra lá de novo (com o número antigo, ninguém a mandava e ela sumia)
         campos = [c for c in t if c in colunas and not (c == "id" and (atual or t["id"] is None))]  # número já usado por outra conta: ganha um novo
-        con.execute(f"INSERT INTO titulos ({', '.join(campos)}) VALUES ({', '.join('?' * len(campos))})", [t[c] for c in campos])
+        nova = con.execute(f"INSERT INTO titulos ({', '.join(campos)}) VALUES ({', '.join('?' * len(campos))})", [t[c] for c in campos]).lastrowid
+        criadas.add(nova)
+        for cheque in os_cheques:  # o cheque que era desta parcela volta a baixá-la
+            con.execute("UPDATE cheques SET titulo_id = ? WHERE id = ? AND titulo_id IS NULL AND situacao <> 'compensado' AND COALESCE(venda_id, ?) = ?",
+                        (nova, cheque, t["origem_id"], t["origem_id"]))
 
 
 def estornar(con, devolucao_id: int, caixa_id: int | None = None, usuario: str = "", cancelar: bool = False) -> dict:
@@ -200,12 +247,12 @@ def estornar(con, devolucao_id: int, caixa_id: int | None = None, usuario: str =
     from opensac_core import caixa, configuracao
     livre = configuracao.obter(con, "venda_sem_estoque") == "1"
     try:
-        for it in con.execute("SELECT i.produto_id, i.quantidade, p.descricao, p.estoque FROM itens_devolucao i "
-                              "JOIN produtos p ON p.id = i.produto_id WHERE p.servico = 0 AND i.devolucao_id = ?", (devolucao_id,)).fetchall():
-            if it["estoque"] + 1e-9 < it["quantidade"] and not livre:
+        for it in con.execute("SELECT i.produto_id, i.quantidade, p.descricao, p.estoque, p.servico FROM itens_devolucao i "
+                              "JOIN produtos p ON p.id = i.produto_id WHERE i.devolucao_id = ?", (devolucao_id,)).fetchall():
+            if it["estoque"] + 1e-9 < it["quantidade"] and not livre and not it["servico"]:
                 raise ErroNegocio(f"{it['descricao']}: o estoque tem {it['estoque']:g} e a devolução tinha posto {it['quantidade']:g}. "
                                   "O produto devolvido já saiu de novo")
-            con.execute("UPDATE produtos SET estoque = estoque - ? WHERE id = ?", (it["quantidade"], it["produto_id"]))
+            con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6) WHERE id = ?", (it["quantidade"], it["produto_id"]))
         _voltar_parcelas(con, dev)
         if dev["movimento_id"]:
             caixa.movimentar(con, int(caixa_id), "suprimento", dev["a_devolver"],

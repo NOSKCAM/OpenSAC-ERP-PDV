@@ -5,7 +5,7 @@ Filtros (as 3 páginas do original): Principal (período, vendedor), Clientes (c
 Produtos (produto, fabricante, grupo). Tudo agrupado no banco (SQL), nunca linha a linha: serve para 500 mil vendas.
 """
 from opensac_core import relatorios_gerais as rg
-from opensac_core.dinheiro import arred_sql
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, arred_sql
 from opensac_core.relatorios_gerais import _periodo, _pronto, _rows
 from opensac_core.servicos import ErroNegocio
 
@@ -41,7 +41,7 @@ FILTROS = {
 _JUNCOES = ("FROM vendas v LEFT JOIN vendedores vd ON vd.id = v.vendedor_id LEFT JOIN clientes c ON c.id = v.cliente_id "
             "LEFT JOIN grupos_clientes gc ON gc.id = c.grupo_id")
 _JUNCOES_ITENS = " JOIN itens_venda i ON i.venda_id = v.id JOIN produtos p ON p.id = i.produto_id"
-_TOTAL_ITEM = f"({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto)"  # cada linha já arredondada, como na venda
+_TOTAL_ITEM = f"({BRUTO_ITEM_VENDA} - i.desconto)"  # cada linha já arredondada, como na venda
 _COMISSAO_ITEM = arred_sql(f"{_TOTAL_ITEM} * COALESCE(i.comissao, p.comissao, 0) / 100")
 
 
@@ -180,7 +180,7 @@ def extrato_devolucao(con, _de=None, _ate=None, devolucao_id=None, **_o) -> dict
 
 def lucro_da_venda(con, _de=None, _ate=None, venda_id=None, **_o) -> dict:
     """Lucro bruto e comissão de UMA venda ou orçamento (menu Relatórios da tela de vendas).
-    Custo e % de comissão são os de hoje no cadastro; o desconto dado no total sai do lucro (não da comissão)."""
+    Custo e % de comissão são os do dia da venda; o desconto já vem dentro de cada item."""
     if not str(venda_id or "").isdigit():
         raise ErroNegocio("informe o número da venda")
     v = con.execute("SELECT id, orcamento, desconto, taxa, total FROM vendas WHERE id = ?", (int(venda_id),)).fetchone()
@@ -193,9 +193,6 @@ def lucro_da_venda(con, _de=None, _ate=None, venda_id=None, **_o) -> dict:
     for l in linhas:
         l["lucro"] = round(l["venda"] - l["custo"], 2)
         l["margem"] = round(100 * l["lucro"] / l["venda"], 2) if l["venda"] else 0
-    if v["desconto"]:
-        linhas.append({"codigo": "", "descricao": "Desconto no total da venda", "quantidade": None, "venda": -v["desconto"],
-                       "custo": 0, "lucro": -v["desconto"], "margem": None, "pct_comissao": None, "comissao": 0})
     rel = _pronto(f"Lucro bruto e comissão {'do orçamento' if v['orcamento'] else 'da venda'} {v['id']}",
                   [("codigo", "Código", "texto"), ("descricao", "Produto", "texto"), ("quantidade", "Qtd.", "num"),
                    ("venda", "Venda", "brl"), ("custo", "Custo", "brl"), ("lucro", "Lucro bruto", "brl"), ("margem", "Margem %", "brl"),
@@ -213,7 +210,7 @@ COMISSAO_POR = {"vendedor": ("Vendedor", "COALESCE(vd.nome, '(sem vendedor)')"),
 
 
 def comissao(con, de=None, ate=None, agrupar: str = "vendedor", **filtros) -> dict:
-    """Comissão = % de comissão do cadastro do produto sobre o total de cada item vendido."""
+    """Comissão = % de comissão do produto no dia da venda sobre o total de cada item vendido."""
     if agrupar not in COMISSAO_POR:
         raise ErroNegocio(f"comissão por {agrupar}? use vendedor, produto ou venda")
     de, ate = _periodo(de, ate)
@@ -223,7 +220,7 @@ def comissao(con, de=None, ate=None, agrupar: str = "vendedor", **filtros) -> di
                         f"ROUND(SUM({_COMISSAO_ITEM}), 2) comissao "
                         f"{_JUNCOES}{_JUNCOES_ITENS} WHERE {onde} GROUP BY 1 "
                         f"ORDER BY {'MIN(v.id)' if agrupar == 'venda' else 'comissao DESC'} LIMIT ?", [*args, rg.limite_linhas(con)])
-    sub = " · ".join(x for x in (_periodo_br(de, ate), "comissão pelo % atual do cadastro de cada produto", desc_filtros) if x)
+    sub = " · ".join(x for x in (_periodo_br(de, ate), "comissão pelo % do dia da venda", desc_filtros) if x)
     return _pronto(f"Comissão do vendedor por {rotulo.lower()}", [("grupo", rotulo, "texto"), ("vendas", "Vendas", "num"),
                    ("total", "Total dos itens", "brl"), ("comissao", "Comissão", "brl")], linhas, ("total", "comissao"), sub)
 
@@ -258,9 +255,10 @@ def resumo_movimento(con, de=None, ate=None, **_o) -> dict:
         linha("Formas de pagamento das vendas", FORMAS_PAGAMENTO.get(r["forma"], "Não informado"), r["n"], r["valor"])
     for tipo, nome in (("receber", "Contas a receber"), ("pagar", "Contas a pagar")):
         linha(nome, "Recebidas" if tipo == "receber" else "Pagas", *um(
-            "SELECT COUNT(*), SUM(COALESCE(total_recebido, valor)) FROM titulos WHERE quitado = 1 "
+            "SELECT COUNT(*), SUM(COALESCE(total_recebido, valor)) FROM titulos WHERE quitado = 1 AND COALESCE(forma_recebimento, '') <> 'cancelada' "
             "AND data_recebimento BETWEEN ? AND ? AND tipo = ?", tipo))
-        linha(nome, "Lançadas no período", *um("SELECT COUNT(*), SUM(valor) FROM titulos WHERE emissao BETWEEN ? AND ? AND tipo = ?", tipo))
+        linha(nome, "Lançadas no período", *um("SELECT COUNT(*), SUM(valor) FROM titulos WHERE emissao BETWEEN ? AND ? AND tipo = ? "
+                                                 "AND titulo_origem_id IS NULL", tipo))
     linha("Compras", "Compras", *um("SELECT COUNT(*), SUM(total) FROM compras WHERE estornada = 0 AND concluida = 1 AND data BETWEEN ? AND ?"))
     custo = con.execute(f"SELECT ROUND(SUM({arred_sql('i.quantidade * COALESCE(i.custo, p.custo, 0)')}), 2) FROM vendas v {_JUNCOES_ITENS} WHERE v.orcamento = 0 "
                         "AND v.estornada = 0 AND v.pendente = 0 AND v.data BETWEEN ? AND ?", (de, ate)).fetchone()[0] or 0
@@ -281,11 +279,14 @@ def comissao_recebida(con, de=None, ate=None, so_baixados: bool = False) -> dict
                f"AND forma NOT IN ({fora})"),
               ("SELECT origem_id, total_recebido - juro_recebido FROM titulos WHERE tipo = 'receber' AND quitado = 1 "
                "AND origem_id IS NOT NULL AND data_recebimento BETWEEN ? AND ?" +
-               (" AND COALESCE(forma_recebimento, '') NOT IN ('cheque', 'cheque_pre')" if so_baixados else "")),
+               (" AND COALESCE(forma_recebimento, '') NOT IN ('cheque', 'cheque_pre') "
+                # conta baixada por cheque: conta pelo cheque, logo abaixo (até a 1.0.9 ela ficava como recebida em dinheiro)
+                "AND id NOT IN (SELECT titulo_id FROM cheques WHERE titulo_id IS NOT NULL AND situacao = 'compensado')" if so_baixados else "")),
               "SELECT venda_id, -(valor - abatido) FROM devolucoes WHERE estornada = 0 AND data BETWEEN ? AND ?"]
     if so_baixados:
-        partes += ["SELECT venda_id, bruto FROM recebiveis_cartao WHERE recebido_em BETWEEN ? AND ?",
-                   "SELECT venda_id, valor FROM cheques WHERE venda_id IS NOT NULL AND data_baixa BETWEEN ? AND ?"]
+        partes += ["SELECT venda_id, bruto FROM recebiveis_cartao WHERE forma <> 'pix' AND recebido_em BETWEEN ? AND ?",
+                   "SELECT COALESCE(c.venda_id, t.origem_id) venda_id, c.valor FROM cheques c LEFT JOIN titulos t ON t.id = c.titulo_id "
+                   "WHERE COALESCE(c.venda_id, t.origem_id) IS NOT NULL AND c.situacao = 'compensado' AND c.data_baixa BETWEEN ? AND ?"]
     linhas = _rows(con, f"WITH rec AS (SELECT venda_id, SUM(valor) valor FROM ({' UNION ALL '.join(partes)}) GROUP BY venda_id), "
                         f"itens AS (SELECT i.venda_id, SUM({_TOTAL_ITEM}) total, SUM({_COMISSAO_ITEM}) comissao FROM itens_venda i "
                         "JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id IN (SELECT venda_id FROM rec) GROUP BY i.venda_id) "

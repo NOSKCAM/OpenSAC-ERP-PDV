@@ -523,6 +523,9 @@ class ClienteApi:
     def lista(self, lista_id: int) -> dict:
         return self._chamar(f"/api/listas?id={int(lista_id)}")
 
+    def contatos_da_lista(self, fornecedor_id: int | None = None) -> dict:
+        return self._chamar("/api/listas/contatos" + (f"?fornecedor_id={int(fornecedor_id)}" if fornecedor_id else ""))
+
     def salvar_lista(self, dados: dict) -> dict:
         return self._chamar("/api/listas", "POST", dados)
 

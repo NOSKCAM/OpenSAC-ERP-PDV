@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from opensac_core.dinheiro import arredondar
 from opensac_terminal.busca import filtrar_pessoas, filtrar_produtos
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.base import (
@@ -371,7 +372,7 @@ class DialogoPedido(_Dialogo):
             try:
                 x = self.base.linha(p, i)
             except ErroVendedor:  # a regra mudou depois do pedido feito: mostra o valor cheio; ao gravar, o aviso explica
-                x = {"preco": p["preco"], "desconto": 0, "total": round(p["preco"] * i["quantidade"], 2)}
+                x = {"preco": p["preco"], "desconto": 0, "total": arredondar(p["preco"] * i["quantidade"])}
             total += x["total"]
             self.grade.insert("", "end", values=(_num_br(i["quantidade"]), p["descricao"], brl(x["preco"]),
                                                  brl(x["desconto"]) if x["desconto"] else "", brl(x["total"])))

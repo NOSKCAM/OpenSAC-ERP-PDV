@@ -255,8 +255,8 @@
   <button class="carrinho" id="carrinho" hidden></button>
   <nav class="abas" aria-label="Telas">
     <button data-aba="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
-    <button data-aba="vender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h4M7 16h4M15 12v4M13 14h4"/></svg>Vender</button>
-    <button data-aba="vendas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>Vendas</button>
+    <button data-aba="vender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>Vender</button>
+    <button data-aba="vendas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l2.300 2L9.700 3 12 5l2.300-2 2.400 2L19 3v18l-2.300-2-2.400 2L12 19l-2.300 2-2.400-2L5 21zM9 12l2.200 2.200L15.500 9.500"/></svg>Vendas</button>
 
     <button data-aba="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>Clientes</button>
     <button data-aba="mais"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mais</button>
@@ -635,7 +635,7 @@ async function telaProdutos() { desta();
       $("listaProd").querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
         const p = produtos.find((x) => String(x.id) === b.dataset.add);
         const atual = carrinho.itens.get(p.id);
-        carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
+        carrinho.itens.set(p.id, { ...atual, produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
         atualizarCarrinho();
       }));
     };
@@ -646,7 +646,7 @@ async function telaProdutos() { desta();
     });
     $("lerProd").onclick = () => lerCodigo((codigo) => {
       const p = produtos.find((x) => String(x.codigo_barras || "") === codigo || String(x.codigo) === codigo);
-      if (p) { const atual = carrinho.itens.get(p.id); carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
+      if (p) { const atual = carrinho.itens.get(p.id); carrinho.itens.set(p.id, { ...atual, produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
                atualizarCarrinho(); avisar("+1 " + p.descricao); }
       else { $("buscaProd").value = codigo; desenhar(); return false; }
       return true;
@@ -824,7 +824,7 @@ async function abrirPedido() {
     const mostrarQr = async () => {
       const area = f.querySelector("#pQrArea"); if (!area) return;
       if (!st.qr) { area.innerHTML = ""; return; }
-      const base = valorDesta(), valor = Math.round((base + base * taxaPct() / 100) * 100) / 100, eu2 = ++qrPedido;
+      const base = valorDesta(), valor = Math.round((base + arredondar(base * taxaPct() / 100)) * 100) / 100, eu2 = ++qrPedido;
       area.innerHTML = '<p class="sub">Gerando o QR…</p>';
       try {
         const r = await api("/api/pix?valor=" + valor);
@@ -1299,7 +1299,7 @@ async function fichaProduto(produto, inicial) {
     if (!novo) {
       f.querySelector("#pAdd").onclick = () => {
         const atual = carrinho.itens.get(produto.id);
-        carrinho.itens.set(produto.id, { produto, qtd: (atual ? atual.qtd : 0) + 1 }); atualizarCarrinho(); fecharFolha();
+        carrinho.itens.set(produto.id, { ...atual, produto, qtd: (atual ? atual.qtd : 0) + 1 }); atualizarCarrinho(); fecharFolha();
       };
       f.querySelector("#pCons").onclick = () => consultaProduto(produto);
       for (const [b, fn] of [["#pEst", ajustarEstoque], ["#pEmb", embalagensDoProduto], ["#pPromo", (p) => fichaPromocao(p, null)]]) if (f.querySelector(b)) f.querySelector(b).onclick = () => fn(produto);
@@ -1475,7 +1475,7 @@ function opcoesMais() {  // o que esta pessoa pode abrir: usado pela tela Mais e
     ["caixa", "Caixa", "Abrir, sangria, suprimento e fechar", '<path d="M4 9h16v11H4zM7 9V5h10v4M9 14h6"/>'],
     ["relatorios", "Relatórios", "Em PDF, para ver ou compartilhar", '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>'],
     ["produtos", "Produtos", "Consultar, cadastrar e dar entrada", '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>'],
-    ...(pode("compras:ver") ? [["compras", "Compras", "Entrada de nota: lê os produtos com a câmera", '<path d="M3 3h2l2.4 12h11l2-8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/>']] : []),
+    ...(pode("compras:ver") ? [["compras", "Compras", "Entrada de nota: lê os produtos com a câmera", '<path d="M4 11v9h16v-9M12 3v11M8 10l4 4 4-4"/>']] : []),
     ...(pode("estoque:ver") ? [["inventario", "Inventário", "Contar o estoque com a câmera", '<path d="M4 7h16M4 12h16M4 17h10M18 15l2 2 3-3"/>']] : []),
     ...(pode("estoque:ver") ? [["conferencia", "Conferência de mercadoria", "Ver com a câmera se a compra ou a venda está certa", '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 12l3 3 5-6"/>'],
       ["saidas", "Perdas, consumo e doações", "Tirar do estoque sem venda", '<path d="M4 7l8-4 8 4v10l-8 4-8-4zM9 12h6"/>']] : []),
@@ -1807,7 +1807,7 @@ const CORES = { verde: ["#15803d", "#0f5c2c", "#dcf3e4", "#34c26b", "#7fe0a5", "
   laranja: ["#c2410c", "#9a3412", "#fde6d8", "#f28a4b", "#ffc39d", "#46261a"],
   grafite: ["#334155", "#1e293b", "#e2e8f0", "#94a3b8", "#cbd5e1", "#273241"] };
 /* ---------- grupos de ícones (Aparência): coloridos do programa, em quadradinhos ou só o traço ---------- */
-const COR_ICONE = { contas: "#16a34a", caixa: "#0f766e", relatorios: "#2563eb", produtos: "#d97706", compras: "#ea580c", inventario: "#ca8a04", conferencia: "#16a34a", saidas: "#dc2626",
+const COR_ICONE = { contas: "#16a34a", pagar: "#dc2626", caixa: "#0f766e", relatorios: "#2563eb", produtos: "#d97706", compras: "#ea580c", inventario: "#ca8a04", conferencia: "#16a34a", saidas: "#dc2626",
   fornecedores: "#0891b2", devolucao: "#0284c7", etiquetas: "#7c3aed", promocoes: "#db2777", tabelas: "#4f46e5", banco: "#1d4ed8", boletos: "#475569", cheques: "#0d9488", cartoes: "#6d28d9", lembretes: "#e11d48",
   telefones: "#059669", listas: "#0369a1", usuarios: "#4338ca", auditoria: "#57534e", diagnostico: "#b91c1c", ferramentas: "#92400e", remoto: "#0e7490", copias: "#15803d", aparelhos: "#2563eb", ramo: "#be123c", config: "#64748b", notificacoes: "#d97706", aparencia: "#c026d3", manual: "#7c3aed",
   conta: "#334155", inicio: "#16a34a", vender: "#2563eb", vendas: "#ea580c", clientes: "#0891b2", mais: "#64748b" };
@@ -1946,7 +1946,8 @@ async function telaVender() { desta();
     if (!b) return;
     const id = Number(b.dataset.mais || b.dataset.menos || b.dataset.item), item = carrinho.itens.get(id);
     if (b.dataset.item) { editarItem(item, desenharItens); return; }
-    item.qtd += b.dataset.mais ? 1 : -1;
+    item.qtd = Number((item.qtd + (b.dataset.mais ? 1 : -1)).toFixed(3));
+    if (item.desconto) item.desconto = Math.min(item.desconto, Math.max(0, arredondar(precoVenda(item.produto) * item.qtd)));  // tirou unidades: o desconto não passa do valor
     if (item.qtd <= 0) carrinho.itens.delete(id);
     desenharItens();
   };
@@ -1965,7 +1966,7 @@ function desenharItens() {
     return `<div class="item"><button class="meio" data-item="${produto.id}" style="background:none;border:0;text-align:left;padding:0">
       <div class="titulo">${esc(produto.descricao)}</div>
       <div class="sub num">${brl(preco)} cada${desconto ? " · desc. " + brl(desconto) : ""}</div>
-      <div class="num"><b>${brl(preco * qtd - (desconto || 0))}</b></div></button>
+      <div class="num"><b>${brl(arredondar(preco * qtd) - (desconto || 0))}</b></div></button>
       <div class="qtd"><button data-menos="${produto.id}" aria-label="Menos">−</button><span class="num">${qtd}</span>
       <button data-mais="${produto.id}" aria-label="Mais">+</button></div></div>`;
   }).join("") + "</div>") : '<p class="vazio">Busque ou leia o código para pôr produtos na venda.</p>';
@@ -1980,7 +1981,7 @@ function editarItem(item, depois) {
     <div class="pilha"><button class="botao" id="iOk">Aplicar</button><button class="botao sec" id="iTirar" style="color:var(--erro)">Tirar da venda</button></div>`, (f) => {
     f.querySelector("#iOk").onclick = () => {
       const q = numero(f.querySelector("#f_qtd").value), d = numero(f.querySelector("#f_desc").value);
-      if (q <= 0) carrinho.itens.delete(item.produto.id); else { item.qtd = q; item.desconto = Math.min(d, preco * q); }
+      if (q <= 0) carrinho.itens.delete(item.produto.id); else { item.qtd = q; item.desconto = Math.min(arredondar(d), arredondar(preco * q)); }
       fecharFolha(); depois();
     };
     f.querySelector("#iTirar").onclick = () => { carrinho.itens.delete(item.produto.id); fecharFolha(); depois(); };
@@ -2009,9 +2010,16 @@ async function telaListas() {
 }
 async function fichaLista(lista, rascunho) {
   const editar = pode("listas:editar");
-  const l = rascunho || (lista ? { ...lista, itens: lista.itens.map((i) => ({ ...i })) } : { nome: "", fornecedor_id: null, telefone: "", itens: [] });
-  let fornecedores = [], produtos = [];
-  try { [fornecedores, produtos] = await Promise.all([api("/api/fornecedores").catch(() => []), obter("produtos", "/api/produtos?leve=1")]); } catch (e) { /* sem lista */ }
+  const l = rascunho || (lista ? { ...lista, itens: lista.itens.map((i) => ({ ...i })) } : { nome: "", fornecedor_id: null, telefone: "", contato: "", cabecalho: "", itens: [] });
+  let fornecedores = [], produtos = [], contatos = [], empresa = "", automatico = "";
+  const lerContatos = async () => {
+    try { const r = await api("/api/listas/contatos" + (l.fornecedor_id ? "?fornecedor_id=" + l.fornecedor_id : "")); contatos = r.contatos; empresa = r.empresa || ""; } catch (e) { contatos = []; }
+  };
+  const cabecalhoAutomatico = () => {  // igual ao que o servidor faz quando o cabeçalho fica vazio
+    const f = fornecedores.find((x) => String(x.id) === String(l.fornecedor_id));
+    return [f ? `*Lista para ${f.nome}*` : l.nome ? `*Lista: ${l.nome}*` : "*Lista*", l.contato && "Contato: " + l.contato, empresa && "De: " + empresa].filter(Boolean).join("\n");
+  };
+  try { [fornecedores, produtos] = await Promise.all([api("/api/fornecedores").catch(() => []), obter("produtos", "/api/produtos?leve=1"), lerContatos()]); } catch (e) { /* sem lista */ }
   const qtd = (q) => String(Number(q)).replace(".", ",");
   abrirFolha(lista ? l.nome : "Nova lista", "", (f) => {
     const corpo = f.querySelector(".corpo");
@@ -2021,11 +2029,16 @@ async function fichaLista(lista, rascunho) {
         <label class="campo" for="lNome">Nome</label><input class="campo-ent" id="lNome" maxlength="80" value="${esc(l.nome)}" ${editar ? "" : "disabled"}>
         <label class="campo" for="lForn">Fornecedor</label><select class="campo-ent" id="lForn" ${editar ? "" : "disabled"}><option value="">(nenhum)</option>
           ${fornecedores.map((x) => `<option value="${x.id}" ${String(x.id) === String(l.fornecedor_id) ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select>
+        <label class="campo" for="lCont">Contato (quem atende)</label><input class="campo-ent" id="lCont" maxlength="60" list="lConts" value="${esc(l.contato || "")}" placeholder="escolha ou escreva" ${editar ? "" : "disabled"}>
+        <datalist id="lConts">${contatos.map((c) => `<option value="${esc(c.nome)}">${esc(c.telefone)}</option>`).join("")}</datalist>
         <label class="campo" for="lFone">WhatsApp</label><input class="campo-ent" id="lFone" inputmode="tel" value="${esc(l.telefone || "")}" placeholder="vazio = o do fornecedor" ${editar ? "" : "disabled"}>
+        <label class="campo" for="lCab">Cabeçalho da lista</label><textarea class="campo-ent" id="lCab" rows="3" maxlength="500" ${editar ? "" : "disabled"}>${esc(l.cabecalho || (automatico = cabecalhoAutomatico()))}</textarea>
+        ${editar ? '<button class="botao sec" id="lCabAuto" style="margin-top:6px">Voltar ao cabeçalho automático</button>' : ""}
         <h2>Itens (${l.itens.length})</h2>
-        <div class="lista">${l.itens.map((i, n) => `<div class="item"><div class="meio"><div class="titulo">${esc(i.descricao)}</div></div>
+        <div class="lista">${l.itens.map((i, n) => `<div class="item" style="flex-wrap:wrap"><div class="meio" style="flex:1 1 11em"><div class="titulo" style="white-space:normal">${esc(i.descricao)}</div></div>
           ${editar ? `<input class="campo-ent num" style="width:5.5em" inputmode="decimal" data-q="${n}" value="${qtd(i.quantidade)}" aria-label="Quantidade">
-          <span class="sub">${esc(i.unidade || "UN")}</span><button class="quadrado" data-tira="${n}" aria-label="Tirar">✕</button>`
+          <select class="campo-ent" style="width:5.2em;flex:none" data-u="${n}" aria-label="Unidade, caixa, fardo…">${opcoesUnidade(i.unidade || "UN").map((u) => `<option${u === String(i.unidade || "UN").toUpperCase() ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
+          <button class="quadrado" data-tira="${n}" aria-label="Tirar">✕</button>`
           : `<span class="num">${qtd(i.quantidade)} ${esc(i.unidade || "UN")}</span>`}</div>`).join("") || '<p class="vazio">Sem itens.</p>'}</div>
         ${editar ? `<div class="linha-acoes" style="margin-top:10px"><div class="busca">${ICONE_BUSCA}<input id="lBusca" type="search" list="lSug" placeholder="Produto ou texto livre"></div>
           <button class="quadrado" id="lLer" aria-label="Ler código de barras">${ICONE_CAMERA}</button><button class="quadrado" id="lAdd" aria-label="Pôr na lista">${ICONE_MAIS}</button></div>
@@ -2040,8 +2053,10 @@ async function fichaLista(lista, rascunho) {
     const guardarCampos = () => {
       if (!editar) return;
       l.nome = corpo.querySelector("#lNome").value.trim(); l.fornecedor_id = corpo.querySelector("#lForn").value || null;
-      l.telefone = corpo.querySelector("#lFone").value.trim();
+      l.telefone = corpo.querySelector("#lFone").value.trim(); l.contato = corpo.querySelector("#lCont").value.trim().replace(/\s+/g, " ");
+      const cab = corpo.querySelector("#lCab").value.trim(); l.cabecalho = cab === automatico.trim() ? "" : cab;
       corpo.querySelectorAll("[data-q]").forEach((e) => { const v = numero(e.value); if (v > 0) l.itens[Number(e.dataset.q)].quantidade = v; });
+      corpo.querySelectorAll("[data-u]").forEach((e) => { l.itens[Number(e.dataset.u)].unidade = e.value; });
     };
     const por = (p, texto) => {
       guardarCampos();
@@ -2053,7 +2068,7 @@ async function fichaLista(lista, rascunho) {
     const salvar = async () => {
       guardarCampos();
       const r = await post("/api/listas", { id: lista ? l.id : undefined, nome: l.nome, fornecedor_id: l.fornecedor_id, telefone: l.telefone,
-        observacoes: l.observacoes, itens: l.itens });
+        contato: l.contato, cabecalho: l.cabecalho, observacoes: l.observacoes, itens: l.itens });
       lista = await api("/api/listas?id=" + (lista ? l.id : r.id)); Object.assign(l, lista);
       return l.id;
     };
@@ -2061,6 +2076,23 @@ async function fichaLista(lista, rascunho) {
       const erro = corpo.querySelector("#lErro");
       const tenta = (fn) => async () => { erro.textContent = ""; try { await fn(); } catch (e) { erro.textContent = e.message; } };
       corpo.querySelectorAll("[data-tira]").forEach((b) => b.onclick = () => { guardarCampos(); l.itens.splice(Number(b.dataset.tira), 1); desenhar(); });
+      if (editar) {
+        automatico = cabecalhoAutomatico();
+        const refazer = () => { guardarCampos(); automatico = cabecalhoAutomatico(); if (!l.cabecalho) corpo.querySelector("#lCab").value = automatico; };
+        corpo.querySelector("#lNome").oninput = refazer;
+        corpo.querySelector("#lCont").oninput = () => {
+          refazer();
+          const c = contatos.find((x) => x.nome === l.contato); if (c && c.telefone) corpo.querySelector("#lFone").value = c.telefone;
+        };
+        corpo.querySelector("#lCabAuto").onclick = () => { guardarCampos(); l.cabecalho = ""; corpo.querySelector("#lCab").value = automatico = cabecalhoAutomatico(); };
+        corpo.querySelector("#lForn").onchange = async () => {  // outro fornecedor: outro contato, outro telefone, outro cabeçalho
+          guardarCampos(); await lerContatos();
+          const f = fornecedores.find((x) => String(x.id) === String(l.fornecedor_id)), unico = contatos.length === 1 ? contatos[0] : {};
+          l.contato = unico.nome || ""; l.telefone = unico.telefone || "";
+          if (f && (!l.nome || l.nome.startsWith("Lista para "))) l.nome = `Lista para ${f.nome}`.slice(0, 80);
+          desenhar();
+        };
+      }
       const busca = corpo.querySelector("#lBusca");
       if (busca) {
         busca.oninput = () => {

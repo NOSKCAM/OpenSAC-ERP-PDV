@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from opensac_core import seguranca
-from opensac_core.dinheiro import arred_sql, arredondar, dividir, reais
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA, TOTAL_ITEM_COMPRA, arred_sql, arredondar, dividir, preco_da_venda_sql, reais
 
 
 class ErroNegocio(Exception):
@@ -352,7 +352,8 @@ def _linhas_venda(con, itens, orcamento, tabela_id=None, desc_max_usuario=None, 
         bruto = arredondar(preco * quantidade, 2)
         if desconto < 0 or desconto > bruto:
             raise ErroNegocio(f"desconto inválido em '{prod['descricao']}' (máximo {reais(bruto)})")
-        if bruto and desconto * 100 > desc_max * bruto + 0.005:
+        # 10% de R$ 0,55 são 5,5 centavos: o centavo arredondado para cima não é passar do máximo
+        if bruto and desconto * 100 > desc_max * bruto + (0.999 if desc_max > 0 else 0.005):
             raise ErroNegocio(f"desconto acima do máximo permitido ({desc_max:g}%) em '{prod['descricao']}'")
         unidades = round(quantidade * fator, 6)
         conferir_limites(f"'{prod['descricao']}'", unidades, preco, bruto)
@@ -514,7 +515,7 @@ def registrar_venda(con, cliente_id, itens, data=None, orcamento=False, parcelas
             (venda_id, produto_id, quantidade, preco, desc, embalagem, fator, *fiscal),
         )
         if not orcamento:
-            con.execute("UPDATE produtos SET estoque = estoque - ? WHERE id = ?", (quantidade, produto_id))
+            con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6) WHERE id = ?", (quantidade, produto_id))
     _custo_e_comissao_do_dia(con, venda_id)
     if a_prazo:
         gerar_parcelas(con, "receber", venda_id, cliente_id, total, parcelas, data, plano=plano, juro=juro)
@@ -675,7 +676,7 @@ def _gravar_venda_dividida(con, partes, cliente_id, data, total, desconto, linha
         con.execute("INSERT INTO itens_venda (venda_id, produto_id, quantidade, preco_unitario, desconto, embalagem, fator, "
                     "comissao, situacao_tributaria, icms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (venda_id, produto_id, quantidade, preco, desc, embalagem, fator, *fiscal))
-        con.execute("UPDATE produtos SET estoque = estoque - ? WHERE id = ?", (quantidade, produto_id))
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6) WHERE id = ?", (quantidade, produto_id))
     _custo_e_comissao_do_dia(con, venda_id)
     from opensac_core import bancario, cartoes
     numero = 1  # as parcelas de dois crediários seguem a numeração (venda-1, venda-2, …), sem repetir documento
@@ -759,7 +760,7 @@ def _preco_padrao(con, produto_id: int, prod, emb, tabela_id) -> float:
     if tabela_id:
         from opensac_core.tabelas_preco import preco_unitario
         return arredondar(preco_unitario(con, tabela_id, {**dict(prod), "id": produto_id}) * fator, 2)
-    return emb["preco"] if emb and emb["preco"] > 0 else preco_vigente(prod) * fator
+    return emb["preco"] if emb and emb["preco"] > 0 else arredondar(preco_vigente(prod) * fator) if emb else preco_vigente(prod)  # em caixa: 2 casas, como a tela mostra
 
 
 def _em_promocao(con, produto_id: int, prod, tabela_id) -> bool:
@@ -785,7 +786,7 @@ def precos_combinados(con, venda_id: int) -> set:
     """{(produto, embalagem, preço)} gravados num orçamento/venda: ao importar ou clonar, o preço combinado vale,
     como no original, mesmo para quem não pode alterar preço."""
     return {(l["produto_id"], l["embalagem"] or None, round(l["preco"], 4)) for l in con.execute(
-        "SELECT produto_id, embalagem, preco_unitario * fator preco FROM itens_venda WHERE venda_id = ?", (venda_id,))}
+        f"SELECT produto_id, embalagem, {preco_da_venda_sql('')} preco FROM itens_venda WHERE venda_id = ?", (venda_id,))}
 
 
 def avisos_da_venda(con, cliente_id, produto_ids) -> list[str]:
@@ -849,7 +850,7 @@ def registrar_baixa(con, tipo, itens, data=None, motivo=None, destinatario=None,
     for produto_id, quantidade, custo, preco in linhas:
         con.execute("INSERT INTO itens_baixa (baixa_id, produto_id, quantidade, custo_unitario, preco_unitario) VALUES (?, ?, ?, ?, ?)",
                     (cur.lastrowid, produto_id, quantidade, custo, preco))
-        con.execute("UPDATE produtos SET estoque = estoque - ? WHERE id = ?", (quantidade, produto_id))
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6) WHERE id = ?", (quantidade, produto_id))
     con.commit()
     return cur.lastrowid
 
@@ -861,7 +862,7 @@ def estornar_baixa(con, baixa_id: int) -> None:
     if b["estornada"]:
         raise ErroNegocio(f"o registro {baixa_id} já foi estornado")
     for it in con.execute("SELECT produto_id, quantidade FROM itens_baixa WHERE baixa_id = ?", (baixa_id,)).fetchall():
-        con.execute("UPDATE produtos SET estoque = estoque + ? WHERE id = ?", (it["quantidade"], it["produto_id"]))
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (it["quantidade"], it["produto_id"]))
     con.execute("UPDATE baixas_estoque SET estornada = 1 WHERE id = ?", (baixa_id,))
     con.commit()
 
@@ -985,8 +986,8 @@ def obter_venda(con, venda_id: int) -> dict:
     venda["cliente"] = {k: cliente[k] for k in _CAMPOS_CLIENTE} if cliente else None
     venda["itens"] = [dict(l) for l in con.execute(
         "SELECT i.produto_id, p.codigo, p.descricao, COALESCE(i.embalagem, p.unidade) unidade, "
-        "i.quantidade / i.fator quantidade, i.preco_unitario * i.fator preco, i.desconto, "
-        f"ROUND({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto, 2) total, i.embalagem, i.fator, i.quantidade unidades "
+        f"i.quantidade / i.fator quantidade, {preco_da_venda_sql()} preco, i.desconto, "
+        f"ROUND({BRUTO_ITEM_VENDA} - i.desconto, 2) total, i.embalagem, i.fator, i.quantidade unidades "
         "FROM itens_venda i JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id = ? ORDER BY i.id", (venda_id,))]
     venda["parcelas"] = [dict(l) for l in con.execute(
         "SELECT parcela, valor, vencimento, pago, quitado FROM titulos WHERE tipo = 'receber' AND origem_id = ? "
@@ -1116,7 +1117,7 @@ def estornar_venda(con, venda_id: int) -> None:
         volta = item["quantidade"] - devolvidas.get(item["produto_id"], 0)
         devolvidas[item["produto_id"]] = max(0, devolvidas.get(item["produto_id"], 0) - item["quantidade"])
         if volta > 0:
-            con.execute("UPDATE produtos SET estoque = estoque + ? WHERE id = ?", (volta, item["produto_id"]))
+            con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (volta, item["produto_id"]))
     con.execute("DELETE FROM titulos WHERE tipo = 'receber' AND origem_id = ?", (venda_id,))
     con.execute("DELETE FROM recebiveis_cartao WHERE venda_id = ?", (venda_id,))
     con.execute("DELETE FROM movimentos_bancarios WHERE venda_id = ?", (venda_id,))  # o Pix/depósito desta venda sai do banco
@@ -1202,6 +1203,8 @@ def gerar_parcelas(con, tipo, origem_id, parte_id, valor_total, parcelas, data_i
         juro = float(juro)
         if not 0 <= juro <= 100:
             raise ErroNegocio("juro de mora entre 0 e 100% ao mês")
+    if round(valor_total, 2) <= 0:  # cortesia: uma conta de R$ 0,00 nunca poderia ser recebida e ficaria atrasada para sempre
+        return
     if plano:
         for n, (venc, valor) in enumerate(conferir_plano(plano, valor_total, data_inicial), start=1):
             con.execute(
@@ -1213,7 +1216,7 @@ def gerar_parcelas(con, tipo, origem_id, parte_id, valor_total, parcelas, data_i
     if not 1 <= parcelas <= 200:
         raise ErroNegocio("parcelamento: de 1 a 200 parcelas")
     valores = dividir(valor_total, parcelas)
-    if valor_total > 0 and min(valores) <= 0:
+    if min(valores) <= 0:
         raise ErroNegocio(f"parcelas demais: {reais(valor_total)} não dá nem um centavo por parcela em {parcelas} vezes")
     inicio = date.fromisoformat(data_inicial)
     for n, (valor, venc) in enumerate(zip(valores, _vencimentos(con, inicio, parcelas), strict=True), start=1):
@@ -1459,7 +1462,7 @@ def _novo_preco_de_venda(con, produto, custo_novo: float) -> float:
 
 
 def _somas_da_compra(con, compra_id: int) -> list:
-    return con.execute("SELECT i.produto_id, SUM(i.quantidade) quantidade, SUM(ROUND(i.quantidade * i.custo_unitario, 2)) total, "
+    return con.execute(f"SELECT i.produto_id, SUM(i.quantidade) quantidade, SUM({TOTAL_ITEM_COMPRA}) total, "
                        "p.descricao, p.estoque, p.servico, COALESCE(p.custo, 0) custo, p.preco FROM itens_compra i "
                        "JOIN produtos p ON p.id = i.produto_id WHERE i.compra_id = ? GROUP BY i.produto_id", (compra_id,)).fetchall()
 
@@ -1475,7 +1478,7 @@ def _entrar_no_estoque(con, compra_id: int) -> None:
         else:
             custo = p["total"] / p["quantidade"]
         custo = round(custo, 6)
-        con.execute("UPDATE produtos SET estoque = estoque + ?, custo = ?, preco = ? WHERE id = ?",
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6), custo = ?, preco = ? WHERE id = ?",
                     (p["quantidade"], custo, _novo_preco_de_venda(con, p, custo), p["produto_id"]))
 
 
@@ -1491,16 +1494,16 @@ def _sair_do_estoque(con, compra_id: int) -> None:
                               f"{p['quantidade']:g}")
         custo = p["custo"]
         if medio:
-            if p["estoque"] > p["quantidade"]:
+            if p["estoque"] > p["quantidade"] + 1e-6:
                 custo = max((custo * p["estoque"] - p["total"]) / (p["estoque"] - p["quantidade"]), 0.0)
         else:
             ultima = con.execute(
-                "SELECT SUM(i.quantidade * i.custo_unitario) / SUM(i.quantidade) FROM itens_compra i JOIN compras c ON c.id = i.compra_id "
+                f"SELECT SUM({TOTAL_ITEM_COMPRA}) / SUM(i.quantidade) FROM itens_compra i JOIN compras c ON c.id = i.compra_id "
                 "WHERE i.produto_id = ? AND c.id <> ? AND c.concluida = 1 AND c.estornada = 0 "
                 "GROUP BY c.id ORDER BY COALESCE(c.data_emissao, c.data) DESC, c.id DESC LIMIT 1", (p["produto_id"], compra_id)).fetchone()
             custo = ultima[0] if ultima and ultima[0] else custo
         custo = round(custo, 6)
-        con.execute("UPDATE produtos SET estoque = estoque - ?, custo = ?, preco = ? WHERE id = ?",
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque - ?, 6), custo = ?, preco = ? WHERE id = ?",
                     (p["quantidade"], custo, _novo_preco_de_venda(con, p, custo), p["produto_id"]))
 
 
@@ -1551,7 +1554,7 @@ def obter_compra(con, compra_id: int) -> dict:
     compra["situacao"] = _situacao_compra(c)
     compra["itens"] = [dict(l) for l in con.execute(
         "SELECT i.produto_id, p.codigo, p.descricao, COALESCE(i.embalagem, p.unidade) unidade, i.quantidade / i.fator quantidade, "
-        f"i.custo_unitario * i.fator custo, {arred_sql('i.quantidade * i.custo_unitario')} total, i.embalagem, i.fator, "
+        f"i.custo_unitario * i.fator custo, ROUND({TOTAL_ITEM_COMPRA}, 2) total, i.embalagem, i.fator, "
         "i.quantidade unidades, COALESCE(i.preco, i.custo_unitario * i.fator) preco, i.desconto, i.ipi, i.st, i.icms "
         "FROM itens_compra i JOIN produtos p ON p.id = i.produto_id WHERE i.compra_id = ? ORDER BY i.id", (compra_id,))]
     compra["parcelas"] = [dict(l) for l in con.execute(
@@ -1638,24 +1641,19 @@ def receber(con, titulo_id: int, valor: float) -> float:
     if novo_pago > row["valor"] + 0.001:
         raise ErroNegocio("pagamento maior que o saldo")
     quitado = int(novo_pago >= row["valor"] - 0.001)
-    if not quitado and getattr(con, "mesmo_numero", False):  # no Tecnobyte a conta não fica paga pela metade: o resto vira outra conta
+    if not quitado:  # como no original, a conta não fica paga pela metade: o resto vira outra conta, e o recebimento fica com a data dele
         from opensac_core import financeiro
         financeiro.receber_titulo(con, titulo_id, valor, restante="restante")
         return round(row["valor"] - novo_pago, 2)
-    con.execute("UPDATE titulos SET pago = ?, quitado = ? WHERE id = ?", (novo_pago, quitado, titulo_id))
-    if quitado:
-        con.execute("UPDATE titulos SET data_recebimento = COALESCE(data_recebimento, ?), total_recebido = ?, forma_recebimento = COALESCE(forma_recebimento, 'dinheiro') WHERE id = ?",
-                    (date.today().isoformat(), novo_pago, titulo_id))
+    con.execute("UPDATE titulos SET pago = ?, quitado = 1, data_recebimento = COALESCE(data_recebimento, ?), total_recebido = ?, "
+                "forma_recebimento = COALESCE(forma_recebimento, 'dinheiro') WHERE id = ?", (novo_pago, date.today().isoformat(), novo_pago, titulo_id))
     con.commit()
     return round(row["valor"] - novo_pago, 2)
 
 
 def estornar_pagamento(con, titulo_id: int) -> None:
-    row = con.execute("SELECT id FROM titulos WHERE id = ?", (titulo_id,)).fetchone()
-    if row is None:
-        raise ErroNegocio("título não existe")
-    con.execute("UPDATE titulos SET pago = 0, quitado = 0, data_recebimento = NULL, total_recebido = 0, forma_recebimento = NULL WHERE id = ?", (titulo_id,))
-    con.commit()
+    from opensac_core import financeiro
+    financeiro.estornar_recebimento(con, titulo_id)
 
 
 def contas_em_aberto(con, tipo: str, limite: int | None = None):

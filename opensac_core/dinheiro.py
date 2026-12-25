@@ -37,9 +37,43 @@ def dividir(total: float, partes: int) -> list[float]:
 
 def arred_sql(expr: str) -> str:
     """A mesma conta em SQL, para somar linhas já arredondadas nos relatórios (valores a partir de zero)."""
-    c = f"(({expr}) * 100 + 0.5004)"  # folga de 0,0004 de centavo (o preço por unidade tem 6 casas); com 0,001, 1,703 kg a 411,33 subia
-    return (f"((CAST({c} AS INTEGER) - (CASE WHEN {c} - CAST({c} AS INTEGER) < 0.0008 "
+    c = f"(({expr}) * 100 + 0.50005)"  # a mesma folga do arredondar(): 6 casas. Com mais, 4,222 kg a 8,0045 (33,794999) subia para 33,80
+    return (f"((CAST({c} AS INTEGER) - (CASE WHEN {c} - CAST({c} AS INTEGER) < 0.0001 "
             f"AND CAST({c} AS INTEGER) % 2 = 1 THEN 1 ELSE 0 END)) / 100.0)")
+
+
+def repartir_desconto(linhas: list[float], desconto: float) -> list[float]:
+    """Reparte o desconto do total pelos itens, na proporção do valor de cada um; o que sobra vai no último, como no original.
+    Se o último não aguenta (é uma sacola de R$ 0,05) ou ficaria negativo, espalha os centavos: nenhum item passa do próprio valor."""
+    total = round(sum(linhas), 2)
+    if total <= 0:
+        return [0.0] * len(linhas)
+    partes = [arredondar(desconto * v / total) for v in linhas[:-1]]
+    ultima = round(desconto - sum(partes), 2)
+    if 0 <= ultima <= round(linhas[-1], 2) and all(p <= v + 0.001 for p, v in zip(partes, linhas)):
+        return [*partes, ultima]
+    d, t, vs = round(desconto * 100), round(total * 100), [round(v * 100) for v in linhas]
+    cents = [d * v // t for v in vs]
+    for i in sorted(range(len(vs)), key=lambda i: -(d * vs[i] % t))[:d - sum(cents)]:
+        cents[i] += 1
+    return [c / 100 for c in cents]
+
+
+def preco_da_venda_sql(i: str = "i.") -> str:
+    """Preço como foi vendido (o da caixa, quando saiu em caixa). O banco guarda o da unidade (12,616667); multiplicar de volta
+    dava 75,700002 em vez de 75,70, e em muita quantidade a conta mudava 1 centavo."""
+    caixa = f"{i}preco_unitario * {i}fator"
+    return (f"(CASE WHEN {i}fator = 1 THEN {i}preco_unitario WHEN ABS({caixa} - ROUND({caixa}, 2)) <= {i}fator * 0.0000006 "
+            f"THEN ROUND({caixa}, 2) ELSE {caixa} END)")
+
+
+BRUTO_ITEM_VENDA = arred_sql(f"i.quantidade / i.fator * {preco_da_venda_sql()}")  # total da linha, antes do desconto
+_POR_CUSTO = arred_sql("i.quantidade * i.custo_unitario")
+_PELA_NOTA = f"({arred_sql('i.quantidade / i.fator * i.preco')} - i.desconto)"
+# Total do item da compra (já com o desconto). O custo por unidade é guardado com 6 casas: numa caixa de 5.000 a sobra vira centavos,
+# então vale a conta da nota (quantidade × preço − desconto) sempre que as duas só diferem por esse arredondamento.
+TOTAL_ITEM_COMPRA = (f"(CASE WHEN i.preco IS NOT NULL AND ABS({_PELA_NOTA} - {_POR_CUSTO}) <= i.quantidade * 0.0000006 + 0.011 "
+                     f"THEN {_PELA_NOTA} ELSE {_POR_CUSTO} END)")
 
 
 def reais(v) -> str:

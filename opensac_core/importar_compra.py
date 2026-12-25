@@ -14,6 +14,7 @@ import zipfile
 import zlib
 from xml.etree import ElementTree
 
+from opensac_core import cadastros
 from opensac_core.dinheiro import arredondar
 from opensac_core.servicos import ErroNegocio
 
@@ -420,6 +421,23 @@ def preco_com_margem(custo: float, margem: float) -> float:
 
 
 def gravar(con, cabecalho: dict, itens: list[dict], usuario: str = "", **compra) -> dict:
+    """Tudo ou nada: se a compra for recusada (faltou dinheiro no caixa, por exemplo), os produtos e o fornecedor que tinham
+    acabado de ser criados saem também. Sem isso, tentar de novo cadastrava tudo em dobro. Ver _gravar."""
+    chave = ("nfe:" + cabecalho["chave"]) if cabecalho.get("chave") else compra.get("chave")
+    ja = chave and con.execute("SELECT id, fornecedor_id FROM compras WHERE chave = ?", (chave,)).fetchone()
+    if ja:  # o mesmo pedido chegou de novo: não cria nada
+        return {"compra_id": ja["id"], "fornecedor_id": ja["fornecedor_id"], "novos": 0, "precos": 0}
+    criados: list[tuple[str, int]] = []
+    try:
+        return _gravar(con, cabecalho, itens, criados, usuario, **compra)
+    except Exception:
+        con.rollback()
+        for tabela, id_ in reversed(criados):
+            cadastros.excluir(con, tabela, id_)
+        raise
+
+
+def _gravar(con, cabecalho: dict, itens: list[dict], criados: list, usuario: str = "", **compra) -> dict:
     """itens: {produto_id | novo:{descricao, codigo_barras, unidade, ncm}, codigo_fornecedor, quantidade, custo,
     desconto, conversao, margem (None = não mexe no preço)}. Cria o fornecedor da nota se pedido, os produtos novos,
     os vínculos, a compra (registrar_compra) e os preços pela margem. Devolve {compra_id, novos, precos}."""
@@ -437,6 +455,7 @@ def gravar(con, cabecalho: dict, itens: list[dict], usuario: str = "", **compra)
         limite = 50 if configuracao.obter(con, "textos_limite_original") == "1" else None
         fornecedor_id = servicos.cadastrar_fornecedor(con, (f.get("nome") or "")[:limite], documento=f.get("documento") or None,
                                                       nome_usual=(f.get("nome_usual") or "")[:limite] or None)
+        criados.append(("fornecedores", fornecedor_id))
     limite_desc = 50 if configuracao.obter(con, "textos_limite_original") == "1" else None
     novos, precos, itens_compra = [], [], []
     for it in itens:
@@ -456,6 +475,7 @@ def gravar(con, cabecalho: dict, itens: list[dict], usuario: str = "", **compra)
                                              codigo_barras=barras or None,
                                              **({"fornecedor_id": fornecedor_id} if fornecedor_id else {}))
             novos.append(pid)
+            criados.append(("produtos", pid))
         if fornecedor_id and (it.get("codigo_fornecedor") or "").strip():
             con.execute("INSERT OR REPLACE INTO vinculos_fornecedor (fornecedor_id, codigo, produto_id) VALUES (?, ?, ?)",
                         (fornecedor_id, it["codigo_fornecedor"].strip(), pid))

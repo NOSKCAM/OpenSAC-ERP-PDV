@@ -72,7 +72,7 @@ def entrada(con, produto_id: int, embalagem: str | None, quantidade: float, usua
     from opensac_core.relatorios_produtos import registrar_ajuste
     antes = _produto(con, produto_id)["estoque"]
     with con:
-        con.execute("UPDATE produtos SET estoque = estoque + ? WHERE id = ?", (em_unidades, produto_id))
+        con.execute("UPDATE produtos SET estoque = ROUND(estoque + ?, 6) WHERE id = ?", (em_unidades, produto_id))
         registrar_ajuste(con, produto_id, antes, antes + em_unidades, usuario,
                          f"entrada de {quantidade:g} {e['nome'] if e else 'un.'}")
     return {"entrou": em_unidades, "estoque": con.execute("SELECT estoque FROM produtos WHERE id = ?",

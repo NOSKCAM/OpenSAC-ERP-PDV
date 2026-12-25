@@ -304,8 +304,8 @@ TOPICOS = [
                 "“Para”: diz para que serve o desenho (etiqueta de produto, de cliente, cupom, carnê, promissória ou recibo) "
                 "e muda os campos que aparecem para adicionar.",
                 "No cupom a lista de itens e os textos crescem sozinhos: o que está embaixo desce junto, então o rolo sai do tamanho certo."])]},
-    {"id": "backup", "cat": "Backup", "titulo": "Programa de backup (fazer, restaurar, automático)",
-     "chaves": "backup restaurar cópia automatico senha criptografia fbk bkp zip hora pasta original tecnobyte unico arquivo so dois",
+    {"id": "backup", "cat": "Backup", "titulo": "Programa de backup (fazer, restaurar, automático, excluir a empresa)",
+     "chaves": "excluir apagar empresa conta zerar recomeçar limpar dados backup restaurar cópia automatico senha criptografia fbk bkp zip hora pasta original tecnobyte unico arquivo so dois",
      "blocos": [
          ("p", "O backup tem programa próprio, separado do sistema, como no original. Abra pelo atalho OpenSAC Vault ou em Ferramentas > Backup. "
                "Ele funciona mesmo com o sistema aberto. Nos passos de e-mail e FTP, o botão Testar confere os dados na hora."),
@@ -321,6 +321,12 @@ TOPICOS = [
                 "Restaurar: antes, feche o OpenSAC em todos os computadores e pare o servidor. Com o banco em uso a restauração não começa.",
                 "A cópia é aberta e conferida à parte. Só depois ela entra no lugar do banco atual, que fica guardado ao lado. Se algo falhar, nada muda.",
                 "Backup feito pelo Tecnobyte (.bkp) não se restaura por aqui: use “Importar do Tecnobyte”."]),
+         ("h", "Excluir a empresa deste computador"),
+         ("l", ["Serve para apagar tudo e começar outra empresa, ou para não deixar dados neste computador.",
+                "Feche o OpenSAC em todos os computadores, pare o servidor, abra o programa de backup e escolha “Excluir a empresa deste computador”.",
+                "Confira o nome da empresa, escolha a pasta da cópia, digite EXCLUIR e conclua. A cópia é feita e conferida antes; se ela falhar, nada é apagado.",
+                "Ao ligar o servidor de novo, o OpenSAC abre vazio (usuário ADM, senha 12345). Para voltar atrás, restaure a cópia.",
+                "O banco do Tecnobyte não é mexido: só a ligação com ele é desfeita."]),
          ("h", "Um arquivo só para os dois programas"),
          ("l", ["Vem desligado. Marque “Um arquivo só, que também restaura no Tecnobyte” ao fazer a cópia ou no backup automático.",
                 "O arquivo termina em “(OpenSAC e Tecnobyte).bkp”. No Tecnobyte, restaure pelo Tecnobyte Backup. No OpenSAC, use Restaurar: volta tudo, igual estava.",
@@ -923,7 +929,10 @@ TOPICOS = [
                        "Relatório: quantidade e total de cheques recebidos, baixados e a receber no período."])]},
     {"id": "listas", "cat": "Vendas", "titulo": "Listas de pedido",
      "chaves": "lista pedido whatsapp enviar compra fornecedor repor reposicao estoque minimo zerado enviada data hora",
-     "blocos": [("p", "Monte uma lista de produtos com quantidades para pedir ao fornecedor ou separar uma encomenda. Dá para gerar PDF e mandar o texto pelo WhatsApp."),
+     "blocos": [("p", "Monte uma lista de produtos com quantidades para pedir ao fornecedor ou separar uma encomenda. Dá para copiar o texto ou mandar pelo WhatsApp."),
+                ("l", ["Fornecedor e Contato: escolha para quem é a lista e quem atende por lá. Os contatos vêm da ficha do fornecedor (Pessoas) e das listas anteriores; dá para escrever outro.",
+                       "Cabeçalho: “Lista para nome do fornecedor”, o contato e o nome da sua loja entram sozinhos. Pode escrever o que quiser no lugar; ↺ Automático volta ao de antes.",
+                       "Unidade de cada item: UN, caixa, fardo… Para mudar um item que já está na lista, dê dois cliques nele."]),
                 ("p", "Lista automática de reposição:"),
                 ("l", ["No cadastro do produto (aba Principal), escolha o Fornecedor e marque “Avisar para repor” = Sim.",
                        "Ao concluir uma venda (Vendas, PDV ou celular) em que o produto zerou ou chegou no estoque mínimo, "

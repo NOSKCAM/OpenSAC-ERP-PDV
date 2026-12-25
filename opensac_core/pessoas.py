@@ -424,9 +424,7 @@ def excluir(con, pessoa_id: int) -> None:
         papeis.append((tabela, r["id"]))
     with con:
         for tabela, rid in papeis:
-            if tabela == "clientes":
-                con.execute("DELETE FROM contatos_cliente WHERE cliente_id = ?", (rid,))
-                con.execute("DELETE FROM referencias_cliente WHERE cliente_id = ?", (rid,))
+            cadastros.soltar(con, tabela, rid)
             con.execute(f"DELETE FROM {tabela} WHERE id = ?", (rid,))
         for _nome, (tabela, _c) in LISTAS.items():
             con.execute(f"DELETE FROM {tabela} WHERE pessoa_id = ?", (pessoa_id,))

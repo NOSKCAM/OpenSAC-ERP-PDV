@@ -8,7 +8,7 @@ import uuid
 from tkinter import font as tkfont
 from tkinter import messagebox, simpledialog, ttk
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, repartir_desconto
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
@@ -378,13 +378,8 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             if texto:
                 messagebox.showinfo("Desconto", "O desconto precisa ser maior que zero e menor que o total.", parent=self)
             return
-        restante = desconto
-        novos = []
-        for n, item in enumerate(self.itens):
-            parte = restante if n == len(self.itens) - 1 else arredondar(desconto * self._linha(item) / total, 2)
-            restante = round(restante - parte, 2)
-            novos.append((item[0], item[1], round(item[2] + parte, 2), item[3]))
-        self.itens = novos
+        partes = repartir_desconto([self._linha(i) for i in self.itens], desconto)
+        self.itens = [(p, q, round(d + parte, 2), e) for (p, q, d, e), parte in zip(self.itens, partes)]
         self._redesenhar()
         self.campo.focar()
 

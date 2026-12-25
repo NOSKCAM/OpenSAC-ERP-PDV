@@ -127,7 +127,7 @@ def historico_cliente(con, de=None, ate=None, cliente_id=None, **_o) -> dict:
                          "WHERE tipo = 'receber' AND parte = ? AND quitado = 0", (hoje, hoje, str(cid))).fetchone()
     recebido = con.execute("SELECT COUNT(*) n, COALESCE(SUM(pago), 0) s, "
                            "COUNT(CASE WHEN data_recebimento > vencimento THEN 1 END) atraso FROM titulos "
-                           "WHERE tipo = 'receber' AND parte = ? AND quitado = 1", (str(cid),)).fetchone()
+                           "WHERE tipo = 'receber' AND parte = ? AND quitado = 1 AND COALESCE(forma_recebimento, '') <> 'cancelada'", (str(cid),)).fetchone()
 
     def br(iso):
         return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}" if iso else "—"

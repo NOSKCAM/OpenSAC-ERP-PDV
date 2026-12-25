@@ -29,11 +29,18 @@ def _qtd(q: float) -> str:
     return f"{q:g}".replace(".", ",")
 
 
-def texto(lista: dict, empresa: str = "") -> str:
-    linhas = [f"*Pedido: {lista['nome']}*"]
+def cabecalho_automatico(lista: dict, empresa: str = "") -> str:
+    """“Lista para Estação Bebidas / Contato: João / De: Minha loja”. Sem fornecedor vai o nome da lista."""
+    linhas = [f"*Lista para {lista['fornecedor']}*" if lista.get("fornecedor") else f"*Lista: {lista['nome']}*"]
+    if lista.get("contato"):
+        linhas.append(f"Contato: {lista['contato']}")
     if empresa:
         linhas.append(f"De: {empresa}")
-    linhas.append("")
+    return "\n".join(linhas)
+
+
+def texto(lista: dict, empresa: str = "") -> str:
+    linhas = [lista.get("cabecalho") or cabecalho_automatico(lista, empresa), ""]
     linhas += [f"- {_qtd(i['quantidade'])} {i['unidade']} {i['descricao']}" for i in lista["itens"]]
     if lista.get("observacoes"):
         linhas += ["", f"Obs.: {lista['observacoes']}"]
@@ -71,6 +78,28 @@ def _validar_itens(con, itens: list[dict]) -> list[tuple]:
     return saida
 
 
+def contatos(con, fornecedor_id: int) -> list[dict]:
+    """Quem atende no fornecedor: os contatos e telefones da ficha dele e quem já foi usado em outra lista."""
+    f = con.execute("SELECT pessoa_id, celular, telefone FROM fornecedores WHERE id = ?", (fornecedor_id,)).fetchone()
+    if f is None:
+        raise ErroNegocio(f"fornecedor {fornecedor_id} não existe")
+    achados = [(c["contato"], c["telefone"]) for c in con.execute(
+        "SELECT contato, telefone FROM listas WHERE fornecedor_id = ? AND contato IS NOT NULL ORDER BY id DESC", (fornecedor_id,))]
+    achados += [(c["nome"], c["observacao"]) for c in con.execute(
+        "SELECT nome, observacao FROM pessoa_contatos WHERE pessoa_id = ? ORDER BY ordem, id", (f["pessoa_id"],))]
+    achados += [(t["observacao"], t["numero"]) for t in con.execute(
+        "SELECT numero, observacao FROM pessoa_telefones WHERE pessoa_id = ? ORDER BY ordem, id", (f["pessoa_id"],))]
+    saida: dict[str, dict] = {}
+    for nome, telefone in achados:
+        nome, telefone = " ".join(str(nome or "").split())[:60], _numero(telefone)
+        if not re.search(r"[^\W\d_]", nome):  # sem nome: é só mais um telefone
+            continue
+        c = saida.setdefault(nome.casefold(), {"nome": nome, "telefone": ""})
+        if not c["telefone"] and 10 <= len(telefone) <= 13:
+            c["telefone"] = telefone
+    return list(saida.values())
+
+
 def salvar(con, dados: dict, lista_id: int | None = None) -> int:
     """Cria (lista_id=None) ou substitui uma lista inteira, com seus itens."""
     nome = str(dados.get("nome") or "").strip()
@@ -81,12 +110,14 @@ def salvar(con, dados: dict, lista_id: int | None = None) -> int:
         raise ErroNegocio(f"fornecedor {fornecedor_id} não existe")
     telefone = _numero(dados.get("telefone")) or None
     itens = _validar_itens(con, dados.get("itens") or [])
-    campos = (nome[:80], fornecedor_id, telefone, dados.get("observacoes") or None)
+    contato = " ".join(str(dados.get("contato") or "").split())[:60] or None
+    cabecalho = str(dados.get("cabecalho") or "").strip()[:500] or None
+    campos = (nome[:80], fornecedor_id, telefone, dados.get("observacoes") or None, contato, cabecalho)
     with con:
         if lista_id is None:
-            lista_id = con.execute("INSERT INTO listas (nome, fornecedor_id, telefone, observacoes, criada, alterada) "
-                                   "VALUES (?,?,?,?,?,?)", (*campos, _agora(), _agora())).lastrowid
-        elif con.execute("UPDATE listas SET nome=?, fornecedor_id=?, telefone=?, observacoes=?, alterada=? WHERE id=?",
+            lista_id = con.execute("INSERT INTO listas (nome, fornecedor_id, telefone, observacoes, contato, cabecalho, criada, alterada) "
+                                   "VALUES (?,?,?,?,?,?,?,?)", (*campos, _agora(), _agora())).lastrowid
+        elif con.execute("UPDATE listas SET nome=?, fornecedor_id=?, telefone=?, observacoes=?, contato=?, cabecalho=?, alterada=? WHERE id=?",
                          (*campos, _agora(), lista_id)).rowcount == 0:
             raise ErroNegocio(f"a lista {lista_id} não existe")
         con.execute("DELETE FROM itens_lista WHERE lista_id = ?", (lista_id,))

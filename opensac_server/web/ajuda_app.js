@@ -51,7 +51,8 @@ const AJUDA_APP = {
     "Ele abre para ver, imprimir ou mandar pelo WhatsApp."]],
   listas: ["Listas de pedido", "O que pedir a cada fornecedor.", [
     "Os produtos marcados “avisar para repor” entram sozinhos na lista do fornecedor quando acabam.",
-    "Toque numa lista para mudar as quantidades ou pôr outros itens.",
+    "Toque numa lista para mudar as quantidades, trocar a unidade (UN, caixa, fardo…) ou pôr outros itens.",
+    "Escolha o fornecedor e o contato (quem atende por lá). O cabeçalho “Lista para…” se faz sozinho, com o nome da sua loja, e você pode escrever outro.",
     "“Mandar pelo WhatsApp” envia a lista ao fornecedor. Depois marque como enviada."]],
   compras: ["Compras", "Dar entrada na mercadoria que chegou (a nota do fornecedor).", [
     "Toque no + .",
@@ -152,7 +153,8 @@ const AJUDA_APP = {
     "O app faz as cópias sozinho enquanto está aberto. Em “Fazer sozinho a cada” você escolhe de quantas em quantas horas.",
     "No computador (Chrome ou Edge), toque em “Escolher a pasta” uma vez: cada cópia vai para lá também.",
     "No celular, toque numa cópia e em “Guardar fora do app” para mandar para o Google Drive, o e-mail ou o WhatsApp.",
-    "Para voltar atrás, toque numa cópia e em “Voltar a loja para esta cópia”."], [
+    "Para voltar atrás, toque numa cópia e em “Voltar a loja para esta cópia”.",
+    "Para apagar tudo deste aparelho, use “Excluir a empresa deste aparelho”, no fim da tela: guarde a cópia, digite EXCLUIR e confirme. Se a loja fica no computador, a exclusão é lá, no programa de Backup."], [
     "Os dados ficam só neste aparelho. Se ele quebrar, sumir ou se você limpar os dados do navegador, só a cópia guardada fora salva a loja.",
     "A cópia abre no OpenSAC do computador: no programa de Backup, em Restaurar. E a de lá abre aqui, em “Trazer dados de um backup”.",
     "“Fazer o backup para o Tecnobyte” cria um arquivo que abre no Tecnobyte e também no OpenSAC do computador. Dá para continuar vendendo enquanto ele é feito."]],

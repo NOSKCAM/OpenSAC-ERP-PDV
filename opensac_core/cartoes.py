@@ -317,7 +317,8 @@ _CAMPOS_BANDEIRA = ("taxa_debito", "taxa_credito", "dias_debito", "dias_credito"
 
 
 def listar_bandeiras(con, so_ativas: bool = False) -> list[dict]:
-    sql = "SELECT b.*, (SELECT COUNT(*) FROM vendas v WHERE v.bandeira_id = b.id) vendas FROM bandeiras_cartao b"
+    sql = ("SELECT b.*, (SELECT COUNT(*) FROM vendas v WHERE v.bandeira_id = b.id) + "
+           "(SELECT COUNT(DISTINCT g.venda_id) FROM pagamentos_venda g WHERE g.bandeira_id = b.id) vendas FROM bandeiras_cartao b")
     return [dict(r) for r in con.execute(sql + (" WHERE b.ativo = 1" if so_ativas else "") + " ORDER BY b.nome")]
 
 
@@ -353,7 +354,9 @@ def salvar_bandeira(con, dados: dict, bandeira_id: int | None = None) -> int:
 
 def excluir_bandeira(con, bandeira_id: int) -> None:
     """Só exclui bandeira sem vendas; com vendas, desative (as vendas antigas guardam a bandeira)."""
-    if con.execute("SELECT 1 FROM vendas WHERE bandeira_id = ? LIMIT 1", (bandeira_id,)).fetchone():
+    # na venda dividida a bandeira fica em cada parte, não na venda
+    if any(con.execute(f"SELECT 1 FROM {tabela} WHERE bandeira_id = ? LIMIT 1", (bandeira_id,)).fetchone()
+           for tabela in ("vendas", "pagamentos_venda", "recebiveis_cartao")):
         raise ErroNegocio("esta bandeira já tem vendas: desmarque “Ativa” em vez de excluir")
     with con:
         con.execute("DELETE FROM bandeiras_cartao WHERE id = ?", (bandeira_id,))

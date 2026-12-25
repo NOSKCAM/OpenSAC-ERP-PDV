@@ -147,16 +147,25 @@ def cancelar_titulo(con, titulo_id: int, motivo: str = "", data=None) -> None:
 
 def estornar_recebimento(con, titulo_id: int) -> None:
     t = _titulo(con, titulo_id)
-    filho = con.execute("SELECT id, pago, quitado FROM titulos WHERE titulo_origem_id = ?", (titulo_id,)).fetchone()
+    filho = con.execute("SELECT id, valor, pago, quitado FROM titulos WHERE titulo_origem_id = ?", (titulo_id,)).fetchone()
     if filho is not None and (filho["quitado"] or filho["pago"] > 0):
         raise ErroNegocio("a conta restante já foi recebida: estorne primeiro o recebimento dela")
     if not t["quitado"] and t["pago"] == 0:
         raise ErroNegocio("este título não tem recebimento para estornar")
+    valor = t["valor"]
+    if t["quitado"] and t["forma_recebimento"] != "cancelada" and t["tipo"] == "receber":
+        vale = [r[0] for r in con.execute("SELECT estornada = 0 FROM devolucoes WHERE venda_id = ? AND abatido > 0", (t["origem_id"],))]
+        if vale and filho is not None:  # a devolução mexeu na conta restante: volta a ser devido o recebido mais o que ela vale agora
+            valor = round(t["pago"] + t["desconto"] + filho["valor"], 2)
+        elif any(vale):  # a devolução tirou a conta restante inteira: ela não volta a ser devida
+            valor = min(valor, round(t["pago"] + t["desconto"], 2))
     con.execute("DELETE FROM movimentos_bancarios WHERE titulo_id = ?", (titulo_id,))
+    # a baixa veio do cheque: ele volta a ficar em carteira (senão continuaria compensado com a conta em aberto)
+    con.execute("UPDATE cheques SET situacao = 'carteira', data_baixa = NULL WHERE titulo_id = ? AND situacao = 'compensado'", (titulo_id,))
     if filho is not None:
         con.execute("DELETE FROM titulos WHERE id = ?", (filho["id"],))
-    con.execute("UPDATE titulos SET pago = 0, quitado = 0, data_recebimento = NULL, desconto = 0, juro_recebido = 0, "
-                "total_recebido = 0, forma_recebimento = NULL, caixa_id = NULL WHERE id = ?", (titulo_id,))
+    con.execute("UPDATE titulos SET valor = ?, pago = 0, quitado = 0, data_recebimento = NULL, desconto = 0, juro_recebido = 0, "
+                "total_recebido = 0, forma_recebimento = NULL, caixa_id = NULL WHERE id = ?", (valor, titulo_id))
     con.commit()
 
 

@@ -8,6 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from opensac_backup import excluir as exclusao
 from opensac_backup import nucleo
 from opensac_terminal.telas.ajuda import abrir_ajuda
 from opensac_terminal.telas.base import aplicar_estilo, em_portugues, manter_janela_na_frente, montar_grade, quadro
@@ -21,8 +22,8 @@ class JanelaBackup(tk.Tk):
     def __init__(self, banco: str = "opensac.db"):
         super().__init__()
         self.title("OpenSAC Backup")
-        self.geometry("760x470")
-        self.minsize(640, 420)
+        self.geometry("780x580")
+        self.minsize(760, 540)
         aplicar_estilo(self)
         manter_janela_na_frente(self)  # e os avisos do sistema saem em português
         self.var_operacao = tk.StringVar(value="backup")
@@ -106,7 +107,7 @@ class JanelaBackup(tk.Tk):
         self.b_inicio.state(["!disabled"] if self.passo else ["disabled"])
 
     def _fluxo_completo(self, nome: str) -> bool:
-        return nome in ("copia", "auto", "pastas", "nuvem", "email", "fim", "importar", "exportar")
+        return nome in ("copia", "auto", "pastas", "nuvem", "email", "fim", "importar", "exportar", "excluir")
 
     def ir_inicio(self):
         self.fluxo, self.passo = ["inicio"], 0
@@ -120,7 +121,7 @@ class JanelaBackup(tk.Tk):
     def _proximos(self, nome: str) -> list[str]:
         if nome == "inicio":
             return {"backup": ["banco", "destino"], "restaurar": ["banco", "copia"], "auto": ["auto"],
-                    "tecnobyte": ["importar"], "volta": ["exportar"]}[self.var_operacao.get()]
+                    "tecnobyte": ["importar"], "volta": ["exportar"], "excluir": ["excluir"]}[self.var_operacao.get()]
         return []
 
     def avancar(self):
@@ -153,13 +154,15 @@ class JanelaBackup(tk.Tk):
                    "Todos os dados atuais serão substituídos pelos dados do backup."),
                   ("auto", "Backup automático do servidor", "Escolha a hora, a pasta e quantas cópias guardar."),
                   ("tecnobyte", "Importar do Tecnobyte",
-                   "Traz pessoas, produtos, vendas e crediário do backup do SAC para um banco novo do OpenSAC."),
+                   "Traz pessoas, produtos, vendas e crediário do backup do SAC para um banco novo."),
                   ("volta", "Exportar para o Tecnobyte",
-                   "Gera um backup que o SAC restaura, com o que foi feito no OpenSAC desde a importação."))
+                   "Gera um backup que o SAC restaura, com o que foi feito no OpenSAC desde a importação."),
+                  ("excluir", "Excluir a empresa deste computador",
+                   "Guarda uma cópia e apaga os dados. O OpenSAC volta a abrir vazio, como na primeira vez."))
         for valor, texto, dica in opcoes:
             ttk.Radiobutton(c, text=texto, value=valor, variable=self.var_operacao).pack(anchor="w", pady=(10, 0))
             ttk.Label(c, text=dica, style="Suave.TLabel",
-                      foreground="#c62828" if valor == "restaurar" else None).pack(anchor="w", padx=24)
+                      foreground="#c62828" if valor in ("restaurar", "excluir") else None).pack(anchor="w", padx=24)
 
     def _passo_banco(self, c):
         restaurando = self.var_operacao.get() == "restaurar"
@@ -335,6 +338,58 @@ class JanelaBackup(tk.Tk):
                                     style="Suave.TLabel", wraplength=640)
         self.rotulo_imp.pack(anchor="w", pady=14)
 
+    def _passo_excluir(self, c):
+        self.titulo.config(text="Excluir a empresa: confira, digite EXCLUIR e clique em Concluir.")
+        self._campo(c, "Endereço do banco de dados do OpenSAC", self.var_banco, self._achar_banco)
+        self.rotulo_empresa = ttk.Label(c, text="", font=(None, 11, "bold"), wraplength=680)
+        self.rotulo_empresa.pack(anchor="w", pady=(6, 8))
+        self.var_pasta_exc = getattr(self, "var_pasta_exc", tk.StringVar(value=self.pastas[0] if self.pastas else ""))
+        self._campo(c, "Antes, guardar uma cópia de tudo nesta pasta", self.var_pasta_exc,
+                    lambda: self.var_pasta_exc.set(filedialog.askdirectory(parent=self, title="Pasta da cópia") or self.var_pasta_exc.get()))
+        self.var_antigas_exc = tk.BooleanVar()
+        ttk.Checkbutton(c, text="Apagar também as cópias antigas que o OpenSAC guardou neste computador", variable=self.var_antigas_exc).pack(anchor="w", pady=(8, 0))
+        ttk.Label(c, text="Antes, feche o OpenSAC em todos os computadores e pare o servidor. Se a cópia falhar, nada é excluído. "
+                  "O Tecnobyte não é mexido. As chaves do Pix e do banco também saem: anote-as se for voltar com esta cópia.",
+                  style="Suave.TLabel", wraplength=680).pack(anchor="w", pady=8)
+        linha = ttk.Frame(c)
+        linha.pack(fill="x")
+        ttk.Label(linha, text="Para confirmar, digite EXCLUIR:").pack(side="left")
+        self.var_confirma_exc = tk.StringVar()
+        ttk.Entry(linha, textvariable=self.var_confirma_exc, width=14).pack(side="left", padx=8)
+        self.var_banco.trace_add("write", self._mostrar_empresa)
+        self._mostrar_empresa()
+
+    def _mostrar_empresa(self, *_):
+        if not getattr(self, "rotulo_empresa", None) or not self.rotulo_empresa.winfo_exists():
+            return
+        try:
+            r = exclusao.resumo(self.var_banco.get())
+        except Exception as e:  # noqa: BLE001 - endereço ainda pela metade: só mostra o motivo
+            self.rotulo_empresa.config(text=str(e))
+            return
+        n = lambda v: f"{v:,}".replace(",", ".")  # noqa: E731
+        self.rotulo_empresa.config(text=f"Empresa: {r['empresa']}  ·  {n(r['produtos'])} produtos, {n(r['clientes'])} clientes, {n(r['vendas'])} vendas"
+                                   + (f"\nAtenção: {n(r['esperando'])} venda(s) ainda não entraram no Tecnobyte." if r["esperando"] else ""))
+
+    def excluir_empresa(self):
+        banco, pasta, palavra, antigas = self.var_banco.get(), self.var_pasta_exc.get(), self.var_confirma_exc.get(), self.var_antigas_exc.get()
+        self.rotulo_imp = self.titulo  # o andamento aparece no alto da janela
+        self.titulo.config(text="Guardando e conferindo a cópia…")
+        for b in (self.b_voltar, self.b_inicio):
+            b.state(["disabled"])
+
+        def pronto(r):
+            messagebox.showinfo("Excluir a empresa", f"A empresa foi excluída deste computador.\n\nA cópia ficou em:\n{r['copia']}\n\n"
+                                "Ligue o servidor para começar uma empresa nova: usuário ADM, senha 12345."
+                                + ("\n\nEstes arquivos não puderam ser apagados:\n" + "\n".join(r["ficou"]) if r["ficou"] else ""), parent=self)
+            self.ir_inicio()
+
+        def falhou():
+            self.titulo.config(text="Nada foi excluído.")
+            for b in (self.b_voltar, self.b_inicio):
+                b.state(["!disabled"])
+        self._em_segundo_plano("Excluir a empresa", lambda _p: exclusao.excluir(banco, pasta, palavra, antigas), pronto, falhou)
+
     def exportar_tecnobyte(self):
         from opensac_vault.exportar_sac import exportar
         origem, banco = Path(self.var_origem.get().strip()), Path(self.var_banco_exp.get().strip())
@@ -467,6 +522,8 @@ class JanelaBackup(tk.Tk):
             self.importar_tecnobyte()
         elif nome == "exportar":
             self.exportar_tecnobyte()
+        elif nome == "excluir":
+            self.excluir_empresa()
         elif nome in ("pastas", "nuvem", "email", "fim"):
             self.copiar()
         else:

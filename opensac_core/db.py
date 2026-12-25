@@ -656,7 +656,8 @@ COLUNAS_NOVAS = {
                  ("fornecedor_id", "INTEGER"), ("aviso_reposicao", "INTEGER NOT NULL DEFAULT 0"),
                  ("servico", "INTEGER NOT NULL DEFAULT 0")],  # 1 = mão de obra, corte de cabelo...: vende sem ter estoque
     # lista de pedido: quando mudou e se já foi enviada ao fornecedor (com data e hora)
-    "listas": [("alterada", "TEXT"), ("enviada", "INTEGER NOT NULL DEFAULT 0"), ("enviada_em", "TEXT")],
+    "listas": [("alterada", "TEXT"), ("enviada", "INTEGER NOT NULL DEFAULT 0"), ("enviada_em", "TEXT"),
+               ("contato", "TEXT"), ("cabecalho", "TEXT")],  # quem atende no fornecedor; cabeçalho vazio = o automático
     "usuarios": [("nome", "TEXT"), ("permissoes_extra", "TEXT"), ("permissoes_negadas", "TEXT"), ("desconto_max", "REAL"),
                  ("ativo", "INTEGER NOT NULL DEFAULT 1"),
                  ("vendedor_id", "INTEGER")],  # quem este usuário é no cadastro de vendedores

@@ -170,7 +170,7 @@ async function fichaCompra(_x, rascunho) {
   try { [produtos, fornecedores] = await Promise.all([obter("produtos", "/api/produtos?leve=1"), obter("fornecedores", "/api/fornecedores?leve=1")]); }
   catch (e) { avisar(e.message); return; }
   const c = rascunho || { fornecedor_id: "", documento: "", itens: [], forma: "crediario", parcelas: 1, chave: chaveUnica() };
-  const total = () => c.itens.reduce((t, i) => t + numero(i.quantidade) * numero(i.custo), 0);
+  const total = () => c.itens.reduce((t, i) => t + arredondar(numero(i.quantidade) * numero(i.custo)), 0);
   abrirFolha("Entrada de mercadoria", "", (f) => {
     const corpo = f.querySelector(".corpo");
     const guardar = () => {
@@ -902,7 +902,7 @@ async function conferirImportacao(r) {
   itens.sort((a, b) => (a.escolhido ? 1 : 0) - (b.escolhido ? 1 : 0));
   let mostrar = MOSTRAR_IMPORT;
   const custoUn = (it) => (numImp(it.custo) * numImp(it.quantidade) - numImp(it.desconto || 0)) / (numImp(it.quantidade) * (numImp(it.conversao) || 1) || 1);
-  const total = () => itens.reduce((t, it) => t + numImp(it.custo) * numImp(it.quantidade) - numImp(it.desconto || 0), 0);
+  const total = () => itens.reduce((t, it) => t + arredondar(numImp(it.custo) * numImp(it.quantidade)) - numImp(it.desconto || 0), 0);
   abrirFolha("Conferir a mercadoria", "", (f) => {
     const corpo = f.querySelector(".corpo");
     const forn = r.fornecedor_achado;

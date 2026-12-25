@@ -95,7 +95,7 @@ def mudar_situacao(con, cheque_id: int, nova: str, data=None) -> str:
         if ch["emissao"] and baixa < ch["emissao"][:10]:
             raise ErroNegocio("a data da baixa não pode ser anterior à emissão do cheque")
         if ch["titulo_id"]:
-            financeiro.receber_titulo(con, ch["titulo_id"], ch["valor"], baixa, restante="restante")
+            financeiro.receber_titulo(con, ch["titulo_id"], ch["valor"], baixa, restante="restante", forma="cheque")
     if ch["situacao"] == "compensado":
         baixa = None
         if ch["titulo_id"]:

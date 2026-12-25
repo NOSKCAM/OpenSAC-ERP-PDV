@@ -8,6 +8,7 @@ código dessa pasta no lugar do que veio compilado. A versão anterior fica guar
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -219,6 +220,8 @@ def _baixar(url: str, cabecalhos: dict, abrir=None) -> bytes:
         if e.code in (401, 403, 404):
             raise ErroAtualizacao("GitHub recusou: confira o repositório e o token (precisa ler “Contents”).") from e
         raise ErroAtualizacao(f"GitHub respondeu {e.code}.") from e
+    except (ValueError, http.client.InvalidURL):  # letra que não cabe no endereço ou no token (acento, símbolo, pedaço de outro texto colado)
+        raise ErroAtualizacao("O repositório ou o token do GitHub tem letra que não vale: copie e cole de novo.") from None
     except OSError as e:
         raise ErroAtualizacao(f"Sem acesso ao GitHub: {e}") from e
 

@@ -14,6 +14,7 @@ const Motor = {
     return new Promise((ok, falha) => { const id = ++Motor.n; Motor.pedidos.set(id, [ok, falha]); Motor.tarefa.postMessage({ id, tarefa, dados }); });
   },
   ligar() {
+    if (localStorage.getItem("excluindo")) return apagarDadosDaqui().then(() => { localStorage.setItem("modo", modo); return Motor.ligar(); });  // fechou no meio da exclusão: termina antes de abrir
     if (!Motor.pronto) {
       const w = Motor.tarefa = new Worker("sozinho/motor.js", { type: "module" });
       w.onmessage = ({ data }) => {
@@ -55,6 +56,7 @@ function telaEntrada(erro) {
   $("telaApp").hidden = $("telaBloqueio").hidden = $("telaLogin").hidden = true;
   $("telaEntrada").hidden = false;
   $("erroEntrada").textContent = erro || "";
+  if (localStorage.getItem("empresaExcluida")) { localStorage.removeItem("empresaExcluida"); avisar("Empresa excluída deste aparelho."); }
 }
 function escolherModo(novo) {
   modo = novo; sozinho = novo === "sozinho"; ponte = novo === "ponte";
@@ -88,6 +90,56 @@ async function prepararSozinho() {
     if (r.novo && !localStorage.getItem("sozinhoPerguntou")) perguntarDados();
   } catch (e) { localStorage.removeItem("modo"); modo = ""; sozinho = false; telaEntrada(e.message); }
   finally { aviso.hidden = true; Motor.aoAndar = null; }
+}
+
+/* ---------- excluir a empresa: guarda uma cópia fora do app, confirma e apaga tudo o que é dela neste aparelho ---------- */
+const DA_EMPRESA = ["copiaErro", "copiaFora", "copiaHoras", "copiaMudou", "copiaUltima", "ponteDados", "ponteLigada", "sozinhoPerguntou", "token", "modo"];
+async function apagarDadosDaqui() {
+  localStorage.setItem("excluindo", "1");
+  DA_EMPRESA.forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem("token");
+  Motor.desligar();
+  const raiz = await navigator.storage.getDirectory();
+  for (let n = 0; ; n++) {  // o programa leva um instante para soltar os arquivos
+    try { await raiz.removeEntry("opensac", { recursive: true }); break; }
+    catch (e) {
+      if (e.name === "NotFoundError") break;
+      if (n >= 20) throw new Error("Não consegui apagar: o OpenSAC está aberto em outra aba. Feche a outra e abra de novo, que eu termino.");
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+  }
+  await guardarEm("readwrite", (s) => s.delete("copias")).catch(() => {});  // esquece a pasta das cópias; o que já está nela fica
+  localStorage.removeItem("excluindo");
+}
+async function excluirEmpresa() {
+  Principal.desligar();  // os outros aparelhos param de usar esta loja
+  await apagarDadosDaqui();
+  localStorage.setItem("empresaExcluida", "1");
+  location.reload();  // nada da empresa fica na memória
+}
+async function folhaExcluirEmpresa() {
+  if (Volta.tarefa) { avisar("Espere terminar o backup para o Tecnobyte."); return; }
+  const nome = ((await (await pedirLoja("/api/publico")).json()).empresa || "").trim();
+  abrirFolha("Excluir a empresa", `<p class="sub">Apaga deste aparelho ${nome && nome !== "OpenSAC" ? `a empresa <b>${esc(nome)}</b>` : "a empresa"}: produtos, clientes, vendas, contas, usuários e as cópias guardadas no app. O OpenSAC volta como na primeira vez.</p>
+    <h2>1. Guarde uma cópia</h2>
+    <button class="botao" id="exCopia" disabled>Preparando a cópia…</button>
+    <label class="marca-check" style="margin-top:10px"><input type="checkbox" id="exSem"> Não quero guardar cópia</label>
+    <h2>2. Confirme</h2>
+    <label class="campo" for="exPalavra">Digite EXCLUIR</label><input class="campo-ent" id="exPalavra" autocomplete="off" autocapitalize="characters">
+    <div class="erro" id="mErro" role="alert"></div>
+    <button class="botao" id="exOk" style="background:var(--erro);margin-top:10px" disabled>Excluir a empresa</button>`, async (f) => {
+    const g = (x) => f.querySelector(x); let guardou = false, arquivo = null, nomeCopia = "";
+    const conferir = () => { g("#exOk").disabled = !((guardou || g("#exSem").checked) && g("#exPalavra").value.trim().toUpperCase() === "EXCLUIR"); };
+    g("#exPalavra").oninput = g("#exSem").onchange = conferir;
+    g("#exCopia").onclick = async () => { if (await levarArquivo(arquivo, nomeCopia)) { guardou = true; g("#exCopia").textContent = "Cópia guardada ✓ (guardar de novo)"; conferir(); } };
+    g("#exOk").onclick = async () => {
+      if (!guardou && !confirm("Excluir sem guardar cópia? Não dá para desfazer.")) return;
+      g("#exOk").disabled = true; g("#exOk").textContent = "Excluindo…";
+      try { if (copiaAndando) await copiaAndando.catch(() => {}); await excluirEmpresa(); }
+      catch (e) { g("#mErro").textContent = e.message; g("#exOk").textContent = "Excluir a empresa"; conferir(); }
+    };
+    try { nomeCopia = (await copiarAgora()).nome; arquivo = await arquivoDaCopia(nomeCopia); g("#exCopia").disabled = false; g("#exCopia").textContent = "Guardar a cópia fora do app"; }
+    catch (e) { g("#exCopia").textContent = "Não consegui fazer a cópia"; g("#mErro").textContent = e.message; }
+  });
 }
 
 /* ---------- trazer os dados de outro programa ---------- */

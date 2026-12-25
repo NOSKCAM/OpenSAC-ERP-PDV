@@ -22,7 +22,8 @@ def abrir(caminho: str):
     try:
         return Image.open(caminho)
     except (OSError, ValueError) as e:
-        raise ErroImagem(f"não consegui abrir a imagem: {e}") from None
+        motivo = "o arquivo não é uma imagem ou está estragado" if type(e).__name__ == "UnidentifiedImageError" else e
+        raise ErroImagem(f"não consegui abrir a imagem: {motivo}") from None
 
 
 def preparar_logo(caminho: str, lado: int = 480) -> tuple[bytes, bytes]:

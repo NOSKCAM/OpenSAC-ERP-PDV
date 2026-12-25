@@ -179,7 +179,8 @@ def _desfazer(con, compra_id: int, usuario="", caixa_id=None) -> list[str]:
     t = _linha(con, compra_id)
     if t is None or not (t["concluido"] or _pago(con, t["id"]) > 0):
         raise ErroNegocio("o transporte desta compra não tem pagamento para estornar")
-    pago = con.execute("SELECT COALESCE(SUM(MAX(pago, quitado * valor)), 0) FROM titulos WHERE transporte_id = ?", (t["id"],)).fetchone()[0]
+    pago = con.execute("SELECT COALESCE(SUM(MAX(pago, quitado * valor)), 0) FROM titulos WHERE transporte_id = ? "
+                       "AND COALESCE(forma_recebimento, '') <> 'cancelada'", (t["id"],)).fetchone()[0]
     if pago > 0:
         raise ErroNegocio(f"a conta a pagar da transportadora já tem {reais(pago)} pagos: estorne esse pagamento antes")
     do_caixa = con.execute("SELECT caixa_id, SUM(valor) valor FROM pagamentos_transporte WHERE transporte_id = ? AND caixa_id IS NOT NULL "

@@ -1,7 +1,7 @@
 """Relatórios de compras do manual: Esta compra, Listagem de compras, Produtos comprados e Total de compra por data
 de entrada, por mês de entrada e por fornecedor. Só compras não estornadas; tudo somado no banco (SQL)."""
 from opensac_core import relatorios_gerais as rg
-from opensac_core.dinheiro import arred_sql
+from opensac_core.dinheiro import TOTAL_ITEM_COMPRA
 from opensac_core.relatorios_gerais import _periodo, _pronto, _rows
 from opensac_core.servicos import ErroNegocio
 
@@ -35,7 +35,7 @@ def produtos_comprados(con, de=None, ate=None, **_o) -> dict:
     """Quanto entrou de cada produto no período, na unidade do produto, com o custo médio."""
     de, ate = _periodo(de, ate)
     linhas = _rows(con, "SELECT p.codigo, p.descricao, p.unidade, COUNT(DISTINCT c.id) compras, ROUND(SUM(i.quantidade), 6) quantidade, "
-                        f"ROUND(SUM({arred_sql('i.quantidade * i.custo_unitario')}), 2) total {_ITENS} "
+                        f"ROUND(SUM({TOTAL_ITEM_COMPRA}), 2) total {_ITENS} "
                         "GROUP BY p.id ORDER BY total DESC LIMIT ?", (de, ate, rg.limite_linhas(con)))
     for l in linhas:
         l["medio"] = round(l["total"] / l["quantidade"], 4) if l["quantidade"] else 0
@@ -75,7 +75,7 @@ def esta_compra(con, _de=None, _ate=None, compra_id=None, **_o) -> dict:
     if not c:
         raise ErroNegocio(f"compra {compra_id} não encontrada")
     linhas = _rows(con, "SELECT p.codigo, p.descricao, COALESCE(i.embalagem, p.unidade) unidade, i.quantidade / i.fator quantidade, "
-                        f"ROUND(i.custo_unitario * i.fator, 4) custo, {arred_sql('i.quantidade * i.custo_unitario')} total "
+                        f"ROUND(i.custo_unitario * i.fator, 4) custo, ROUND({TOTAL_ITEM_COMPRA}, 2) total "
                         "FROM itens_compra i JOIN produtos p ON p.id = i.produto_id WHERE i.compra_id = ? ORDER BY i.id", (c["id"],))
     sub = " · ".join(x for x in (f"entrada {_br(c['data'])}", c["fornecedor"], f"nota {c['documento']}" if c["documento"] else "",
                                  "ESTORNADA" if c["estornada"] else "") if x)

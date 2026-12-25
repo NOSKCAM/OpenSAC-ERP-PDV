@@ -387,7 +387,15 @@ def _mandar(con: Dupla, mexidas: dict[str, set[int]]) -> None:
         base.close()
 
 
+def _contas_que_voltaram(agora, base) -> None:
+    """A parcela que a devolução apagou (lá também) e o estorno trouxe de volta ainda traz o número de lá: sem ele, é gravada de novo."""
+    conhecidas = {r[0] for r in base.execute("SELECT sac_id FROM titulos WHERE sac_id IS NOT NULL")}
+    voltaram = [r for r in agora.execute("SELECT id, sac_id FROM titulos WHERE sac_id IS NOT NULL").fetchall() if r[1] not in conhecidas]
+    agora.executemany("UPDATE titulos SET sac_id = NULL WHERE id = ?", [(r[0],) for r in voltaram])
+
+
 def _gravar_la(con: Dupla, agora, base) -> None:
+    _contas_que_voltaram(agora, base)
     fb = con.abrir_la()
     reserva = None
     try:

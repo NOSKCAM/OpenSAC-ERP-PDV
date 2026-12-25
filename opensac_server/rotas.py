@@ -795,6 +795,19 @@ def _salvar_lista(p: Pedido):
     return 201, {"id": lista_id}
 
 
+def _nome_da_loja(con) -> str:
+    """Vazio enquanto ninguém pôs o nome da loja: a lista não sai “De: OpenSAC”."""
+    nome = configuracao.obter(con, "empresa_nome")
+    return "" if nome == configuracao.PADROES["empresa_nome"] else nome
+
+
+@rota("GET", "/api/listas/contatos", "listas:ver")
+def _contatos_da_lista(p: Pedido):
+    """Quem atende no fornecedor, e o nome da loja que vai no cabeçalho."""
+    fornecedor = p.query.get("fornecedor_id")
+    return 200, {"contatos": listas.contatos(p.con, int(fornecedor)) if fornecedor else [], "empresa": _nome_da_loja(p.con)}
+
+
 @rota("POST", "/api/listas/excluir", "listas:editar")
 def _excluir_lista(p: Pedido):
     lista_id = int(p.corpo["id"])
@@ -833,7 +846,7 @@ def _por_na_lista(p: Pedido):
 @rota("GET", "/api/listas/whatsapp", "listas:ver")
 def _lista_whatsapp(p: Pedido):
     lista = listas.obter(p.con, int(p.query["id"]))
-    empresa = configuracao.obter(p.con, "empresa_nome")
+    empresa = _nome_da_loja(p.con)
     return 200, {"texto": listas.texto(lista, empresa), "link": listas.link_whatsapp(lista, empresa)}
 
 

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from opensac_core import seguranca
-from opensac_core.dinheiro import arred_sql
+from opensac_core.dinheiro import BRUTO_ITEM_VENDA
 from opensac_core.servicos import ErroNegocio, normalizar_documento
 
 OK, AVISO, ERRO = "ok", "aviso", "erro"
@@ -134,7 +134,7 @@ def _inventario_aberto(con):
 
 def _vendas_total(con):
     linhas = con.execute(
-        f"SELECT v.id, v.total, COALESCE(SUM({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto), 0) + v.taxa + v.frete + v.seguro + v.despesas soma FROM vendas v "
+        f"SELECT v.id, v.total, COALESCE(SUM({BRUTO_ITEM_VENDA} - i.desconto), 0) + v.taxa + v.frete + v.seguro + v.despesas soma FROM vendas v "
         "LEFT JOIN itens_venda i ON i.venda_id = v.id GROUP BY v.id "
         # preço por caixa vira preço por unidade com 4 casas (50,00 ÷ 12 = 4,1667): em muita quantidade sobram uns centavos
         "HAVING ABS(v.total - soma) > 0.01 + COALESCE(SUM(ABS(i.quantidade)), 0) * 0.00005").fetchall()
@@ -150,10 +150,12 @@ def _parcelas(con):
         # devolução diminui a dívida: nada disso é erro
         "SELECT v.id, COALESCE(d.fiado, v.total) deve, SUM(t.valor) soma FROM titulos t JOIN vendas v ON v.id = t.origem_id "
         "LEFT JOIN (SELECT venda_id, SUM(CASE WHEN forma IN ('crediario', 'cheque', 'cheque_pre') THEN valor + taxa ELSE 0 END) fiado, "
-        "SUM(CASE WHEN forma IN ('cheque', 'cheque_pre') THEN valor + taxa ELSE 0 END) cheque FROM pagamentos_venda GROUP BY venda_id) d ON d.venda_id = v.id "
+        "SUM(CASE WHEN forma IN ('cheque', 'cheque_pre') THEN valor + taxa ELSE 0 END) cheque, "
+        "SUM(CASE WHEN forma = 'cheque' THEN valor + taxa ELSE 0 END) a_vista FROM pagamentos_venda GROUP BY venda_id) d ON d.venda_id = v.id "
         "WHERE t.tipo = 'receber' AND t.titulo_origem_id IS NULL AND v.orcamento = 0 AND v.estornada = 0 "
         "AND v.id NOT IN (SELECT venda_id FROM devolucoes WHERE venda_id IS NOT NULL) "
-        "GROUP BY v.id HAVING ABS(deve - soma) > 0.015 AND ABS(deve - COALESCE(d.cheque, 0) - soma) > 0.015").fetchall()  # cheque pode não virar conta
+        "GROUP BY v.id HAVING ABS(deve - soma) > 0.015 AND ABS(deve - COALESCE(d.cheque, 0) - soma) > 0.015 "
+        "AND ABS(deve - COALESCE(d.a_vista, 0) - soma) > 0.015").fetchall()  # cheque pode não virar conta (à vista nunca vira)
     return _resultado("parcelas", "Parcelas x total da venda", linhas,
                       lambda l: f"venda {l['id']}: a parcelar {l['deve']:.2f}, parcelas somam {l['soma']:.2f}",
                       "venda(s) com parcelas que não fecham o total.", "Confira o financeiro dessas vendas.")

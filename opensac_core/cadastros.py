@@ -44,14 +44,20 @@ ROTULO = {"clientes": "cliente", "fornecedores": "fornecedor", "vendedores": "ve
 # onde cada cadastro é usado: (descrição, SQL que conta, parâmetro é o id)
 USOS = {
     "clientes": [("venda(s)", "SELECT COUNT(*) FROM vendas WHERE cliente_id = ?"),
-                 ("conta(s) a receber", "SELECT COUNT(*) FROM titulos WHERE tipo = 'receber' AND parte = CAST(? AS TEXT)")],
+                 ("conta(s) a receber", "SELECT COUNT(*) FROM titulos WHERE tipo = 'receber' AND parte = CAST(? AS TEXT)"),
+                 ("cheque(s)", "SELECT COUNT(*) FROM cheques WHERE cliente_id = ?"),
+                 ("pagamento(s) de venda", "SELECT COUNT(*) FROM pagamentos_venda WHERE cliente_id = ?")],
     "fornecedores": [("compra(s)", "SELECT COUNT(*) FROM compras WHERE fornecedor_id = ?"),
-                     ("conta(s) a pagar", "SELECT COUNT(*) FROM titulos WHERE tipo = 'pagar' AND parte = CAST(? AS TEXT)")],
+                     ("conta(s) a pagar", "SELECT COUNT(*) FROM titulos WHERE tipo = 'pagar' AND parte = CAST(? AS TEXT)"),
+                     ("lista(s) de pedido", "SELECT COUNT(*) FROM listas WHERE fornecedor_id = ?")],
     "transportadores": [("transporte(s) de compra", "SELECT COUNT(*) FROM compra_transportes WHERE transportador_id = ?")],
     "vendedores": [("venda(s)", "SELECT COUNT(*) FROM vendas WHERE vendedor_id = ?")],
     "produtos": [("item(ns) de venda", "SELECT COUNT(*) FROM itens_venda WHERE produto_id = ?"),
                  ("item(ns) de compra", "SELECT COUNT(*) FROM itens_compra WHERE produto_id = ?"),
-                 ("baixa(s) de estoque", "SELECT COUNT(*) FROM itens_baixa WHERE produto_id = ?")],
+                 ("baixa(s) de estoque", "SELECT COUNT(*) FROM itens_baixa WHERE produto_id = ?"),
+                 ("inventário(s)", "SELECT COUNT(*) FROM itens_inventario WHERE produto_id = ?"),
+                 ("conferência(s)", "SELECT COUNT(*) FROM itens_conferencia WHERE produto_id = ?"),
+                 ("lista(s) de pedido", "SELECT COUNT(*) FROM itens_lista WHERE produto_id = ?")],
 }
 
 
@@ -277,6 +283,19 @@ def usos(con, tabela: str, id_: int) -> list[str]:
     return [f"{n} {nome}" for nome, sql in USOS[tabela] if (n := con.execute(sql, (id_,)).fetchone()[0])]
 
 
+def soltar(con, tabela: str, id_: int) -> None:
+    """Apaga o que só existe por causa deste cadastro (preços, vínculos, contatos). Sem commit."""
+    if tabela == "produtos":
+        for ligada in ("embalagens", "promocoes", "precos_tabela", "vinculos_fornecedor"):
+            con.execute(f"DELETE FROM {ligada} WHERE produto_id = ?", (id_,))
+    if tabela == "fornecedores":  # o código que ele usava para o produto e o “fornecedor principal” do produto
+        con.execute("DELETE FROM vinculos_fornecedor WHERE fornecedor_id = ?", (id_,))
+        con.execute("UPDATE produtos SET fornecedor_id = NULL WHERE fornecedor_id = ?", (id_,))
+    if tabela == "clientes":
+        con.execute("DELETE FROM contatos_cliente WHERE cliente_id = ?", (id_,))
+        con.execute("DELETE FROM referencias_cliente WHERE cliente_id = ?", (id_,))
+
+
 def excluir(con, tabela: str, id_: int) -> None:
     """Exclui só quem nunca foi usado. Com movimentação, manda marcar como inativo (como o original)."""
     _tabela(tabela)
@@ -286,12 +305,7 @@ def excluir(con, tabela: str, id_: int) -> None:
     if em_uso:
         raise ErroNegocio(f"não dá para excluir: o {ROTULO[tabela]} {id_} tem " + ", ".join(em_uso)
                           + ". Marque como inativo (Ativo = Não) para parar de usá-lo.")
-    if tabela == "produtos":
-        for ligada in ("embalagens", "promocoes", "precos_tabela"):
-            con.execute(f"DELETE FROM {ligada} WHERE produto_id = ?", (id_,))
-    if tabela == "clientes":
-        con.execute("DELETE FROM contatos_cliente WHERE cliente_id = ?", (id_,))
-        con.execute("DELETE FROM referencias_cliente WHERE cliente_id = ?", (id_,))
+    soltar(con, tabela, id_)
     con.execute(f"DELETE FROM {tabela} WHERE id = ?", (id_,))
     con.commit()
 

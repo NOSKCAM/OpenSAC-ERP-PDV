@@ -16,14 +16,17 @@ SEM_FORNECEDOR = "(nenhum)"
 class JanelaListas(Janela):
     AJUDA = "listas"
     def __init__(self, app):
-        super().__init__(app, "Listas de pedido", "1180x680")
-        self.minsize(980, 600)
+        super().__init__(app, "Listas de pedido", "1180x740")
+        self.minsize(980, 640)
         self.produtos = app.api.produtos()
         self.fornecedores = app.api.fornecedores()
         unidades = getattr(app, "prefs", {}).get("lista_unidades") or UNIDADES_PADRAO
         self.unidades = [u for u in unidades.split(",") if u]
         self.lista_id: int | None = None
         self.itens: list[dict] = []
+        self.contatos: list[dict] = []
+        self.empresa = ""
+        self._automatico = ""  # o último cabeçalho feito sozinho: se o do campo é diferente, a pessoa mudou
 
         lado = ttk.Frame(self, style="Plano.TFrame")
         lado.pack(side="left", fill="y", padx=(12, 6), pady=12)
@@ -56,14 +59,17 @@ class JanelaListas(Janela):
         self.arvore_itens = _tabela(c, [("qtd", "Qtd", 70, "e", False), ("un", "Un.", 60, "w", False),
                                         ("desc", "Descrição", 360, "w", True), ("tipo", "", 130, "w", False)], altura=6)
         self.arvore_itens.bind("<Delete>", lambda _e: self.remover_item())
+        self.arvore_itens.bind("<Double-1>", self.mudar_item)
 
         self.recarregar()
+        self._ler_contatos()
+        self._por_cabecalho()
         avisar_ao_fechar(self, self._retrato, lambda: self.salvar(avisar=False))
         self.after(100, self.entrada_nome.focus_set)
 
     def _retrato(self) -> tuple:
         return (self.var_nome.get().strip(), self.var_telefone.get().strip(), self.var_fornecedor.get() or SEM_FORNECEDOR,
-                self.campo_item.var.get().strip(), [(i.get("produto_id"), i["descricao"], i["quantidade"], i["unidade"]) for i in self.itens])
+                self.var_contato.get().strip(), self._cabecalho_mudado(), self.campo_item.var.get().strip(), [(i.get("produto_id"), i["descricao"], i["quantidade"], i["unidade"]) for i in self.itens])
 
     def _cabecalho(self, mestre):
         q, c = quadro(mestre, "Lista")
@@ -80,13 +86,25 @@ class JanelaListas(Janela):
         self.cb_fornecedor.bind("<<ComboboxSelected>>", lambda _e: self.fornecedor_escolhido())
         ttk.Label(c, text="WhatsApp", style="Card.TLabel").grid(row=1, column=2, sticky="w")
         ttk.Entry(c, textvariable=self.var_telefone, width=18).grid(row=1, column=3, padx=(8, 0))
-        ttk.Label(c, text="Sem número aqui, usa o celular do cadastro do fornecedor.",
-                  style="CardSuave.TLabel").grid(row=2, column=1, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(c, text="Contato", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.var_contato = tk.StringVar()
+        self.cb_contato = ttk.Combobox(c, textvariable=self.var_contato)
+        self.cb_contato.grid(row=2, column=1, sticky="ew", padx=(8, 16), pady=(6, 0))
+        self.cb_contato.bind("<<ComboboxSelected>>", lambda _e: self.contato_escolhido())
+        ttk.Label(c, text="Sem WhatsApp, usa o do fornecedor.", style="CardSuave.TLabel").grid(row=2, column=2, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(c, text="Cabeçalho", style="Card.TLabel").grid(row=3, column=0, sticky="nw", pady=(6, 0))
+        self.texto_cabecalho = tk.Text(c, height=3, width=30, wrap="word", relief="solid", borderwidth=1, font=(self.app.familia, 10))
+        self.texto_cabecalho.grid(row=3, column=1, columnspan=2, sticky="ew", padx=(8, 8), pady=(6, 0))
+        for tecla, para in (("<Tab>", "tk_focusNext"), ("<Shift-Tab>", "tk_focusPrev")):
+            self.texto_cabecalho.bind(tecla, lambda e, p=para: (getattr(e.widget, p)().focus_set(), "break")[1])
+        ttk.Button(c, text="↺ Automático", command=lambda: self._por_cabecalho("", sempre=True)).grid(row=3, column=3, sticky="ne", pady=(6, 0))
+        for v in (self.var_nome, self.var_contato):
+            v.trace_add("write", lambda *_: self._por_cabecalho())
         # situação e datas: criada, alterada e enviada (com hora)
         self.rotulo_datas = ttk.Label(c, text="", style="Card.TLabel", wraplength=560, justify="left")
-        self.rotulo_datas.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.rotulo_datas.grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.botao_enviada = ttk.Button(c, text="✔ Marcar como enviada", command=self.alternar_enviada)
-        self.botao_enviada.grid(row=3, column=3, sticky="e", pady=(8, 0))
+        self.botao_enviada.grid(row=4, column=3, sticky="e", pady=(8, 0))
         self.lista_atual: dict = {}
 
     def _adicionar(self, mestre):
@@ -134,6 +152,9 @@ class JanelaListas(Janela):
         self.var_nome.set("")
         self.var_telefone.set("")
         self.cb_fornecedor.set(SEM_FORNECEDOR)
+        self._ler_contatos()
+        self.var_contato.set("")
+        self._por_cabecalho("", sempre=True)
         self.lista_atual = {}
         self._mostrar_datas()
         self.arvore_listas.selection_remove(*self.arvore_listas.selection())
@@ -164,6 +185,9 @@ class JanelaListas(Janela):
         self.var_nome.set(lista["nome"])
         self.var_telefone.set(lista.get("telefone") or "")
         self.cb_fornecedor.set(lista.get("fornecedor") or SEM_FORNECEDOR)
+        self._ler_contatos()
+        self.var_contato.set(lista.get("contato") or "")
+        self._por_cabecalho(lista.get("cabecalho") or "", sempre=True)
         self.lista_atual = lista
         self.campo_item.limpar()
         self._mostrar_datas()
@@ -171,9 +195,49 @@ class JanelaListas(Janela):
         self.marcar_salvo()
 
     def fornecedor_escolhido(self):
+        """Outro fornecedor: outro contato, outro telefone e outro cabeçalho."""
         f = self._fornecedor()
-        if f and not self.var_telefone.get().strip():
-            self.var_telefone.set(f.get("celular") or f.get("telefone") or "")
+        self._ler_contatos()
+        unico = self.contatos[0] if len(self.contatos) == 1 else {}
+        self.var_contato.set(unico.get("nome", ""))
+        self.var_telefone.set(unico.get("telefone") or (f and (f.get("celular") or f.get("telefone"))) or "")
+        nome = self.var_nome.get().strip()
+        if f and (not nome or nome.startswith("Lista para ")):
+            self.var_nome.set(f"Lista para {f['nome']}"[:80])
+        self._por_cabecalho()
+
+    def contato_escolhido(self):
+        c = next((c for c in self.contatos if c["nome"] == self.var_contato.get()), None)
+        if c and c["telefone"]:
+            self.var_telefone.set(c["telefone"])
+
+    def _ler_contatos(self):
+        f = self._fornecedor()
+        try:
+            r = self.app.api.contatos_da_lista(f["id"] if f else None)
+        except ErroApi:  # sem isso a lista funciona igual: só não sugere
+            r = {}
+        self.contatos, self.empresa = r.get("contatos") or [], r.get("empresa") or ""
+        self.cb_contato.config(values=[c["nome"] for c in self.contatos])
+
+    def _cabecalho_automatico(self) -> str:
+        f, contato = self._fornecedor(), " ".join(self.var_contato.get().split())
+        linhas = [f"*Lista para {f['nome']}*" if f else f"*Lista: {self.var_nome.get().strip()}*" if self.var_nome.get().strip() else "*Lista*"]
+        return "\n".join(linhas + ([f"Contato: {contato}"] if contato else []) + ([f"De: {self.empresa}"] if self.empresa else []))
+
+    def _cabecalho_mudado(self) -> str:
+        """O cabeçalho escrito pela pessoa; vazio quando é o automático."""
+        texto = self.texto_cabecalho.get("1.0", "end").strip()
+        return "" if texto == self._automatico else texto
+
+    def _por_cabecalho(self, texto: str = "", sempre: bool = False):
+        """Refaz o automático. O que a pessoa escreveu só sai com `sempre`."""
+        if not sempre:
+            texto = self._cabecalho_mudado()
+        self._automatico = self._cabecalho_automatico().strip()
+        if sempre or not texto:
+            self.texto_cabecalho.delete("1.0", "end")
+            self.texto_cabecalho.insert("1.0", texto or self._automatico)
 
     def _fornecedor(self) -> dict | None:
         return next((f for f in self.fornecedores if f["nome"] == self.var_fornecedor.get()), None)
@@ -197,6 +261,19 @@ class JanelaListas(Janela):
         self.campo_item.focar()
         return True
 
+    def mudar_item(self, _e=None):
+        """Dois cliques: o item volta para os campos de cima, para trocar a quantidade ou a unidade."""
+        sel = self.arvore_itens.selection()
+        if not sel or (self.campo_item.var.get().strip() and not self.adicionar()):
+            return
+        item = self.itens.pop(int(sel[0]))
+        self._mostrar_itens()
+        produto = next((p for p in self.produtos if p["id"] == item.get("produto_id")), None)
+        self.campo_item.escolher_item(produto) if produto else self.campo_item.var.set(item["descricao"])
+        self.var_qtd.set(f"{item['quantidade']:g}".replace(".", ","))
+        self.var_unidade.set(item["unidade"])
+        self.entrada_qtd.focus_set()
+
     def remover_item(self):
         for iid in sorted(self.arvore_itens.selection(), key=int, reverse=True):
             del self.itens[int(iid)]
@@ -214,7 +291,8 @@ class JanelaListas(Janela):
             return False
         f = self._fornecedor()
         dados = {"id": self.lista_id, "nome": self.var_nome.get(), "fornecedor_id": f["id"] if f else None,
-                 "telefone": self.var_telefone.get(), "itens": self.itens}
+                 "telefone": self.var_telefone.get(), "contato": self.var_contato.get(), "cabecalho": self._cabecalho_mudado(),
+                 "observacoes": self.lista_atual.get("observacoes"), "itens": self.itens}
         try:
             self.lista_id = self.app.api.salvar_lista(dados)["id"]
         except ErroApi as e:

@@ -96,6 +96,8 @@ def _parcelas(texto, numeros: _Numeros):
     parcelas = json.loads(texto)
     for p in parcelas:
         p["id"], p["origem_id"] = numeros("titulos", p.get("id")), numeros("vendas", p.get("origem_id"))
+        p["titulo_origem_id"] = numeros("titulos", p["titulo_origem_id"]) if p.get("titulo_origem_id") else None
+        p.pop("_cheques", None)  # o número do cheque muda na outra ponta
     return json.dumps(parcelas)
 
 

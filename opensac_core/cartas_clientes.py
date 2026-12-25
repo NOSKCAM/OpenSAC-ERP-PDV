@@ -110,7 +110,7 @@ def _contas(con, cliente_id: int, inclusao: bool) -> list[dict]:
                "AND parte = ? AND quitado = 0 AND vencimento < ? ORDER BY vencimento")
         return [dict(r) for r in con.execute(sql, (str(cliente_id), hoje))]
     sql = ("SELECT id, documento, parcela, vencimento, total_recebido AS valor, data_recebimento FROM titulos "
-           "WHERE tipo = 'receber' AND parte = ? AND quitado = 1 AND data_recebimento > vencimento "
+           "WHERE tipo = 'receber' AND parte = ? AND quitado = 1 AND data_recebimento > vencimento AND COALESCE(forma_recebimento, '') <> 'cancelada' "
            "ORDER BY data_recebimento DESC LIMIT 30")
     return [dict(r) for r in con.execute(sql, (str(cliente_id),))]
 

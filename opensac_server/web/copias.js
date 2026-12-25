@@ -112,7 +112,9 @@ async function telaCopias() {
       ${pode("*") ? '<h2>Levar para o Tecnobyte</h2><div id="cpVolta"></div>' : ""}
       <h2>Trazer ou levar</h2>
       <p class="sub">Para usar estes dados no OpenSAC do computador, guarde uma cópia fora do app e abra lá com o Backup, em Restaurar.</p>
-      ${pode("*") ? '<button class="botao sec" id="cpTrazer">Trazer dados de um backup</button>' : ""}`;
+      ${pode("*") ? `<button class="botao sec" id="cpTrazer">Trazer dados de um backup</button>
+        <h2>Excluir a empresa</h2><p class="sub">Guarda uma cópia e apaga todos os dados deste aparelho, para parar de usar ou começar outra empresa.</p>
+        <button class="botao sec" id="cpExcluir" style="color:var(--erro)">Excluir a empresa deste aparelho</button>` : ""}`;
     mostrarVolta();
     $("cpAgora").onclick = async () => {
       const b = $("cpAgora"); b.disabled = true; b.textContent = "Fazendo a cópia…";
@@ -128,6 +130,7 @@ async function telaCopias() {
     };
     if ($("cpSemPasta")) $("cpSemPasta").onclick = async () => { await guardarEm("readwrite", (s) => s.delete("copias")); telaCopias(); };
     if ($("cpTrazer")) $("cpTrazer").onclick = () => perguntarDados(true);
+    if ($("cpExcluir")) $("cpExcluir").onclick = folhaExcluirEmpresa;
     $("conteudo").querySelectorAll("[data-copia]").forEach((b) => b.onclick = () => folhaCopia(b.dataset.copia));
   } catch (e) { falhou(e); }
 }

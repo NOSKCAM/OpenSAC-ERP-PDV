@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, repartir_desconto
 from opensac_core.servicos import numero_visivel
 from opensac_terminal.busca import filtrar_produtos, preferencias
 from opensac_terminal.cliente import ErroApi
@@ -851,7 +851,7 @@ class RascunhoVenda:
                 "cliente_id": cliente["id"] if cliente else None, "vendedor_id": self._vendedor_id(),
                 "precos_de": getattr(self, "precos_de", None), "extras": self.extras,
                 "obs": self.var_obs.get().strip() if hasattr(self, "var_obs") else "",
-                "total": arredondar(sum(preco_linha(p, e, getattr(self, "precos_tabela", None)) * q - d for p, q, d, e in self.itens), 2)}
+                "total": arredondar(sum(arredondar(preco_linha(p, e, getattr(self, "precos_tabela", None)) * q) - d for p, q, d, e in self.itens), 2)}
 
     def agendar_rascunho(self):
         """Chamado a cada mudança dos itens: espera um instante (várias leituras seguidas viram um envio só)."""
@@ -2279,10 +2279,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             return
         antes = list(self.itens)
         brutos = [arredondar(preco_linha(p, e, self.precos_tabela) * q, 2) - d for p, q, d, e in antes]
-        restante = desconto
-        for i, ((p, q, d, e), bruto) in enumerate(zip(antes, brutos)):
-            parte = restante if i == len(antes) - 1 else arredondar(desconto * bruto / total, 2)
-            restante = round(restante - parte, 2)
+        for i, ((_p, _q, d, _e), parte) in enumerate(zip(antes, repartir_desconto(brutos, desconto))):
             if not self.aplicar_edicao(i, "desconto", f"R$ {d + parte:.2f}".replace(".", ",")):
                 self.itens = antes  # algum item não aceitou (desconto máximo): volta tudo como estava
                 self._redesenhar()
