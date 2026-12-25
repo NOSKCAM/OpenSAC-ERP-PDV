@@ -1033,6 +1033,8 @@ def aplicar_estilo(raiz) -> str:
     st.map("TEntry", fieldbackground=[("readonly", COR["fundo"]), ("disabled", COR["fundo"])],
            foreground=[("readonly", COR["suave"])])
     st.configure("TCombobox", fieldbackground=COR["card"], padding=(8, 5), insertcolor=COR["texto"], arrowcolor=COR["texto"])
+    st.configure("Linha.TEntry", padding=(4, 0))  # campos dentro de uma linha de grade
+    st.configure("Linha.TCombobox", padding=(4, 0))
     st.map("TCombobox", fieldbackground=[("readonly", COR["card"])], foreground=[("readonly", COR["texto"])],
            selectbackground=[("readonly", COR["card"])], selectforeground=[("readonly", COR["texto"])])
     st.configure("CardSuave.TLabel", background=COR["card"], foreground=COR["suave"])

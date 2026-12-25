@@ -489,6 +489,10 @@ def importar_orcamento(tela, v: dict, itens) -> int | None:
     return v["id"]
 
 
+def acrescimos_de(v: dict) -> dict:
+    return {c: v[c] for c in ("frete", "seguro", "despesas") if v.get(c)}
+
+
 def itens_guardados(v: dict, produtos: list[dict], tabela: dict | None = None) -> list[tuple]:
     """Itens de um orçamento/venda gravado, para a tela de venda, com o preço combinado lá (como no original): só
     fica marcado como preço próprio o que é diferente do cadastro de hoje. Produto inativo ou excluído fica de fora."""
@@ -795,6 +799,45 @@ def _preco_base(produto: dict) -> float:
     return round(float(produto.get("preco_vigente", produto.get("preco")) or 0), 4)
 
 
+def perguntar_saida(mestre, numero=None, orcamento: bool = False) -> str | None:
+    """Venda com itens na tela e a pessoa vai sair: "guardar" (fica pendente, F4), "descartar" ou None (voltar)."""
+    j = tk.Toplevel(mestre)
+    emoldurar(j)
+    j.title("Orçamento não guardado" if orcamento else "Venda não concluída")
+    j.transient(mestre)
+    j.configure(background=COR["fundo"])
+    if orcamento:
+        texto, guardar, descartar = "Este orçamento ainda não foi guardado.", "💾 Guardar orçamento", "Descartar os itens"
+    elif numero:
+        texto = (f"A venda pendente nº {numero} foi alterada.\nSe descartar, só as mudanças de agora se perdem: "
+                 "ela continua pendente como estava.")
+        guardar, descartar = "💾 Deixar pendente com as mudanças", "Descartar as mudanças"
+    else:
+        texto = "Esta venda tem itens e não foi concluída.\nPendente, ela fica guardada para terminar depois (F4)."
+        guardar, descartar = "💾 Deixar pendente", "Descartar os itens"
+    ttk.Label(j, text=texto, justify="left").pack(anchor="w", padx=18, pady=(16, 12))
+    resultado: list = [None]
+
+    def escolher(valor):
+        resultado[0] = valor
+        j.destroy()
+
+    barra = ttk.Frame(j)
+    barra.pack(fill="x", padx=18, pady=(0, 16))
+    primeiro = None
+    for rotulo, valor, estilo in ((guardar, "guardar", "Primario.TButton"), (descartar, "descartar", "TButton"),
+                                  ("Voltar", None, "TButton")):
+        b = ttk.Button(barra, text=rotulo, style=estilo, command=lambda v=valor: escolher(v))
+        b.bind("<Return>", lambda _e, v=valor: escolher(v))
+        b.pack(side="left", padx=(0, 8))
+        primeiro = primeiro or b
+    j.bind("<Escape>", lambda _e: escolher(None))
+    primeiro.focus_set()
+    j.grab_set()
+    mestre.wait_window(j)
+    return resultado[0]
+
+
 class RascunhoVenda:
     """A venda em andamento vai para o servidor a cada mudança (Vendas e PDV). Se o programa fechar sem querer,
     ao abrir de novo ele oferece continuar. Fechar pelo X perguntando (guardar/descartar), concluir ou trocar
@@ -803,6 +846,36 @@ class RascunhoVenda:
     RASC_NOME = "venda"
     extras: dict | None = None  # campos do ramo da loja desta venda (None = ninguém abriu a janela)
     botao_ramo = None
+    _continuando: int | None = None  # venda pendente reaberta (guardar de novo grava por cima, com o mesmo número)
+    acrescimos: dict = {}            # frete, seguro e despesas: o PDV digita (Ctrl+E); a pendente reaberta traz os dela
+    _guardada: dict | None = None    # como a venda estava quando foi reaberta ou guardada: igual, sai sem perguntar
+
+    def _foto(self) -> dict:
+        d = self._dados_rascunho()
+        return {k: d[k] for k in ("itens", "cliente_id", "vendedor_id", "obs", "extras", "acrescimos", "total")}
+
+    def resolver_itens(self) -> bool:
+        """Vai sair com itens na tela (fechar, abrir outra venda, sair do programa): deixa pendente, descarta ou volta.
+        True = pode seguir. A pendente reaberta e não alterada segue pendente sem perguntar nada."""
+        if not self.itens or getattr(self, "vendo", None) is not None or self._foto() == self._guardada:
+            return True
+        r = perguntar_saida(self, numero_visivel(self._continuando) if self._continuando else None, getattr(self, "orcamento", False))
+        return r == "descartar" or (r == "guardar" and self.gravar_pendente() is not None)
+
+    def pode_sair(self) -> bool:
+        if not self.resolver_itens():
+            return False
+        self.descartar_rascunho()
+        return True
+
+    def _ficou_guardada(self, resp: dict) -> dict:
+        """Gravou: se a tela continuar aberta, guardar ou concluir depois mexe nesta mesma venda (nunca cria outra)."""
+        if not getattr(self, "orcamento", False):
+            self._continuando = self.origem = self.precos_de = resp["id"]
+        self.chave = uuid.uuid4().hex
+        self._guardada = self._foto()
+        self.descartar_rascunho()
+        return resp
 
     def _botao_do_ramo(self, mestre):
         """“Dados do ramo” (placa, mesa…): só existe se a loja escolheu um ramo com campos na venda."""
@@ -850,7 +923,8 @@ class RascunhoVenda:
         return {"itens": [{"id": p["id"], "q": q, "d": d, "e": e, "pm": p.get("preco_manual")} for p, q, d, e in self.itens],
                 "cliente_id": cliente["id"] if cliente else None, "vendedor_id": self._vendedor_id(),
                 "precos_de": getattr(self, "precos_de", None), "extras": self.extras,
-                "obs": self.var_obs.get().strip() if hasattr(self, "var_obs") else "",
+                "origem": getattr(self, "origem", None), "continuando": self._continuando, "acrescimos": dict(self.acrescimos),
+                "obs": self.var_obs.get().strip() if hasattr(self, "var_obs") else getattr(self, "obs", ""),
                 "total": arredondar(sum(arredondar(preco_linha(p, e, getattr(self, "precos_tabela", None)) * q) - d for p, q, d, e in self.itens), 2)}
 
     def agendar_rascunho(self):
@@ -935,6 +1009,8 @@ class RascunhoVenda:
     def restaurar_rascunho(self, itens, dados):
         self.itens = itens
         self.precos_de = dados.get("precos_de")
+        self.origem, self._continuando = dados.get("origem"), dados.get("continuando")  # sem isto, a pendente reaberta virava outra venda
+        self.acrescimos = dados.get("acrescimos") or {}
         self.extras = dados.get("extras")
         self._mostrar_ramo()
         if dados.get("vendedor_id"):
@@ -951,6 +1027,8 @@ class RascunhoVenda:
                 self.cliente = c
         if dados.get("obs") and hasattr(self, "var_obs"):
             self.var_obs.set(dados["obs"])
+        elif dados.get("obs"):
+            self.obs = dados["obs"]
         self._redesenhar()
 
 
@@ -1416,6 +1494,9 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         # Tab no Desconto lança o item e volta para o Código da próxima linha
         self.entrada_desc.bind("<Tab>", lambda _e: (self.adicionar(), "break")[1])
         # colunas da tabela → widget embaixo dela (Código+Descrição juntas: o campo de busca)
+        for campo in (self.campo_produto.entrada, self.entrada_qtd, self.entrada_desc):
+            campo.configure(style="Linha.TEntry")  # campo baixo, da altura da linha: o comum é mais alto e saía cortado
+        self.cb_emb.configure(style="Linha.TCombobox")
         self._celulas = [(("codigo",), self.campo_produto), (("descricao",), self.rotulo_desc_linha), (("unidade",), self.cb_emb),
                          (("quantidade",), self.entrada_qtd), (("preco",), self.rotulo_preco_linha),
                          (("desconto",), self.entrada_desc), (("total",), self.rotulo_total_linha)]
@@ -1440,7 +1521,8 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             self.linha_entrada.place_forget()
             return
         _x, y, _w, h = caixa
-        altura = max(h, self.entrada_qtd.winfo_reqheight())
+        altura = max(h, tkfont.nametofont("TkDefaultFont").metrics("linespace") + 8)  # a mesma da linha da grade
+        y = max(min(y, self.arvore.winfo_height() - altura - 1), 0)  # grade cheia: os campos cabem inteiros, nunca cortados embaixo
         self.linha_entrada.place(x=0, y=y, relwidth=1, height=altura)
         for colunas, w in self._celulas:
             celula = self.arvore.bbox("nova", colunas[0])  # caixa real da célula: acompanha largura, rolagem e colunas ocultas
@@ -1619,7 +1701,12 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.destroy()
         j = JanelaPDV(self.app, itens, cliente["id"] if cliente else None, vendedor)
         if nova:
-            j.origem, j.precos_de, j.extras = self.origem, self.precos_de, self.extras
+            j.origem, j.precos_de, j.extras, j._continuando = self.origem, self.precos_de, self.extras, self._continuando
+            j._guardada, j.acrescimos = self._guardada, dict(self.acrescimos)
+            if self.tabela:
+                j.usar_tabela(self.tabela)
+            j.obs = self.var_obs.get().strip()
+            j._redesenhar()
             j._mostrar_ramo()
         return j
 
@@ -1942,10 +2029,12 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
     def cancelar_edicao(self) -> bool:
         if self.vendo is not None or not self.itens:
             return False
-        if not messagebox.askyesno("Cancelar", "Limpar todos os itens da venda em andamento?", parent=self):
+        if not messagebox.askyesno("Cancelar", "Limpar todos os itens da venda em andamento?" + (
+                f"\n\nA venda nº {numero_visivel(self._continuando)} continua pendente (F4) como estava." if self._continuando else ""), parent=self):
             return False
         self.itens = []
-        self.origem = self.precos_de = self._continuando = self.extras = None
+        self.origem = self.precos_de = self._continuando = self._guardada = self.extras = None
+        self.acrescimos = {}
         self._mostrar_ramo()
         self.chave = uuid.uuid4().hex
         self._redesenhar()
@@ -2296,14 +2385,8 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self._redesenhar()
 
     def fechar(self):
-        """Fecha a tela de vendas; se há itens ainda não guardados, pergunta o que fazer com eles."""
-        if self.itens and not self.vendo:
-            r = messagebox.askyesnocancel("Fechar", "Esta venda tem itens e não foi concluída.\n\nSim = guardar para continuar depois\n"
-                                          "Não = descartar os itens\nCancelar = voltar para a venda", parent=self)
-            if r is None or (r and not self.guardar()):
-                return
-        self.descartar_rascunho()
-        if self.winfo_exists():
+        """Fecha a tela de vendas; se há itens ainda não guardados, pergunta: deixar pendente, descartar ou voltar."""
+        if self.pode_sair() and self.winfo_exists():
             self.destroy()
 
     def _vendedor_id(self) -> int | None:
@@ -2494,6 +2577,9 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             self._redesenhar()
             self._marcar_selecao()
 
+    def a_pagar(self) -> float:
+        return round(self.total() + sum(self.acrescimos.values()), 2)
+
     def total(self) -> float:
         return arredondar(sum(arredondar(preco_linha(p, e, self.precos_tabela) * q, 2) - d for p, q, d, e in self.itens), 2)
 
@@ -2524,8 +2610,10 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if not self.painel_adicionar:
             self.after_idle(self._posicionar_linha)
         descontos = round(sum(d for _p, _q, d, _e in self.itens), 2)
-        self.rotulo_qtd.config(text=f"{len(self.itens)} {'item' if len(self.itens) == 1 else 'itens'}")
-        self._cartoes(round(self.total() + descontos, 2), descontos, self.total())
+        frete = sum(self.acrescimos.values())
+        self.rotulo_qtd.config(text=f"{len(self.itens)} {'item' if len(self.itens) == 1 else 'itens'}"
+                               + (f" · frete e despesas {brl(frete)}" if frete else ""))
+        self._cartoes(round(self.total() + descontos, 2), descontos, self.a_pagar())
         self._estados_barra()
 
     def _vendaveis(self) -> list[dict]:
@@ -2605,7 +2693,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         except ErroApi:
             config = {}
         from opensac_terminal.telas.pagamento_original import janela_pagamento
-        j = janela_pagamento(self.app, self.total(), cliente, config, "crediario" if cliente else "dinheiro")
+        j = janela_pagamento(self.app, self.a_pagar(), cliente, config, "crediario" if cliente else "dinheiro")
         j.transient(self)
         self.wait_window(j)
         return j.resultado
@@ -2649,7 +2737,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
                       origem_id=self.origem, tabela_id=self.tabela["id"] if self.tabela else None,
                       bandeira_id=pagamento.get("bandeira_id"), pagamentos=pagamento.get("pagamentos"), caixa_id=caixa_id,
                       cartao=pagamento.get("cartao"), plano=pagamento.get("plano"), juro=pagamento.get("juro"),
-                      precos_de=self.precos_de, extras=self.extras)
+                      precos_de=self.precos_de, extras=self.extras, acrescimos=self.acrescimos or None)
         itens = [(p["id"], q, d, e, p.get("preco_manual"), p.get("fiscal")) for p, q, d, e in self.itens]
         if isinstance(self.rotulo_data, ttk.Entry):
             try:
@@ -2776,7 +2864,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
 
     def retomar(self, venda_id: int) -> bool:
         """Carrega um orçamento/venda não concluída na tela; ao finalizar ele vira venda (com os preços combinados)."""
-        if self.itens and not messagebox.askyesno("Abrir", "Substituir os itens que estão na tela?", parent=self):
+        if not self.resolver_itens():
             return False
         try:
             v = self.app.api.venda(venda_id)
@@ -2787,6 +2875,7 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self._continuando = venda_id if v["situacao"] == "não concluída" else None
         if not self.orcamento:
             self.origem = importar_orcamento(self, v, self.itens)
+        self._guardada = self._foto() if self._continuando else None
         return True
 
     def _carregar_na_nova(self, v: dict, origem: int | None, aviso: str) -> bool:
@@ -2796,8 +2885,9 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if faltam:
             messagebox.showwarning("Abrir", "Produto(s) inativo(s) ou removido(s), ficaram de fora: " + ", ".join(faltam), parent=self)
         self.itens = itens_guardados(v, self.produtos, self.precos_tabela)
-        self.precos_de, self._continuando = v["id"], None
+        self.precos_de, self._continuando, self._guardada = v["id"], None, None
         self.origem = origem
+        self.extras, self.acrescimos = None, acrescimos_de(v)
         ids = [c["id"] for c in self.clientes]
         self.cb_cliente.current(ids.index(v["cliente_id"]) + 1 if v["cliente_id"] in ids else 0)
         self._mostrar_cliente(self._cliente_escolhido())
@@ -2824,12 +2914,22 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         return True
 
     def guardar(self, obs_extra: str = "", aviso: bool = True) -> bool:
-        """Grava a venda como não concluída (sem estoque nem contas) para terminar depois."""
-        if not self._so_na_nova() or not self.terminar_edicao() or not lancar_digitado(self, self.campo_produto, "Guardar"):
+        """Grava a venda como não concluída (sem estoque nem contas) para terminar depois, e fecha a tela."""
+        resp = self.gravar_pendente(obs_extra)
+        if resp is None:
             return False
+        self.concluida = resp["id"]
+        if aviso:
+            messagebox.showinfo("Guardar", f"Guardada com o nº {_numero(resp)}. Reabra em “📋 Em aberto”.", parent=self)
+        self.destroy()
+        return True
+
+    def gravar_pendente(self, obs_extra: str = "") -> dict | None:
+        if not self._so_na_nova() or not self.terminar_edicao() or not lancar_digitado(self, self.campo_produto, "Guardar"):
+            return None
         if not self.itens:
             messagebox.showinfo("Guardar", "Adicione ao menos um item.", parent=self)
-            return False
+            return None
         cliente = self._cliente_escolhido()
         try:
             resp = self.app.api.vender(
@@ -2838,16 +2938,12 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
                 pendente=not self.orcamento, vendedor_id=self._vendedor_id(),
                 origem_id=None if self.orcamento else self._continuando,  # guardar de novo a mesma venda: mantém o número
                 observacoes=" · ".join(x for x in (self.var_obs.get().strip(), obs_extra) if x), chave=self.chave,
-                tabela_id=self.tabela["id"] if self.tabela else None, precos_de=self.precos_de, extras=self.extras)
+                tabela_id=self.tabela["id"] if self.tabela else None, precos_de=self.precos_de, extras=self.extras,
+                acrescimos=self.acrescimos or None)
         except ErroApi as e:
             messagebox.showerror("Guardar", str(e), parent=self)
-            return False
-        self.concluida = resp["id"]
-        self.descartar_rascunho()
-        if aviso:
-            messagebox.showinfo("Guardar", f"Guardada com o nº {_numero(resp)}. Reabra em “📋 Em aberto”.", parent=self)
-        self.destroy()
-        return True
+            return None
+        return self._ficou_guardada(resp)
 
     def novo_cliente(self):
         """F3: cadastra um cliente sem sair da venda e já o seleciona."""

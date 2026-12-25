@@ -23,7 +23,8 @@ const AJUDA_APP = {
     "Busque o produto pelo nome ou toque na câmera e aponte para o código de barras.",
     "Para mudar quantidade, preço ou desconto, toque no item.",
     "Toque em Pagar, escolha a forma (dinheiro, PIX, cartão, crediário) e confirme."],
-    ["Dá para pagar em várias formas: lance uma parte e depois a outra.", "No PIX, marque “mostrar QR” para o cliente pagar pela tela."]],
+    ["Ainda não vai receber? Toque em Deixar pendente. Em Pendentes você abre de novo, muda o que quiser e conclui: o número da venda é o mesmo. As pendentes do computador (F4) aparecem aqui, e as daqui aparecem lá.",
+     "Dá para pagar em várias formas: lance uma parte e depois a outra.", "No PIX, marque “mostrar QR” para o cliente pagar pela tela."]],
   vendas: ["Vendas", "As vendas feitas na loja.", [
     "Toque numa venda para ver os itens e o pagamento.",
     "De lá dá para imprimir ou mandar o comprovante."]],

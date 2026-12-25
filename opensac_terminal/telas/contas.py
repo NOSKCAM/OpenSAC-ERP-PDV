@@ -494,7 +494,7 @@ class JanelaContas(Janela):
     AJUDA = "contas"
     MENU_REGISTRO = True  # botão direito: Primeiro/Anterior/Próximo/Último, Novo, Alterar, Excluir, Atualizar
     ATALHOS_TELA = [("Insert", "Nova conta"), ("Enter", "Alterar a conta"), ("Delete", "Excluir a conta"),
-                    ("F2", "Receber / pagar as marcadas"), ("Shift + F2", "Estornar"), ("F5", "Contas do cliente/fornecedor"),
+                    ("F2", "Receber / pagar as marcadas"), ("Shift + F2", "Estornar"), ("F5", "Contas do cliente/fornecedor (já nelas: procurar outro)"),
                     ("F9", "Cadastro do cliente/fornecedor"),
                     ("F7", "Itens da venda/compra"), ("Ctrl + clique", "Marcar várias para receber juntas")]
 
@@ -510,7 +510,7 @@ class JanelaContas(Janela):
                   None, (f"✔ {acao} (F2)", self.receber, "receber", acao.upper()), ("↶ Estornar", self.estornar, "estornar", "ESTORNO"),
                   ("⊘ Cancelar conta (sem receber)" if tipo == "receber" else "⊘ Cancelar conta (sem pagar)", self.cancelar_conta, "cancelar", "CANC."),
                   None, ("☰ Itens da " + ("venda" if tipo == "receber" else "compra") + " (F7)", self.itens, "itens", "ITENS"),
-                  (f"👤 Contas do {_rotulo(tipo).lower()} (F5)", self.contas_da_parte, "parte", "CLIENTE" if tipo == "receber" else "FORNEC."),
+                  (f"👤 {'Procurar' if parte else 'Contas do'} {_rotulo(tipo).lower()} (F5)", self.contas_da_parte, "parte", "CLIENTE" if tipo == "receber" else "FORNEC."),
                   None, ("➗ Parcelamento", self.parcelar, "parcelar", "PARC."), ("% Alterar juro", self.juro_lote, "juro", "JURO")]
         if tipo == "receber":
             botoes += [None, ("🧾 Recibo", self.recibo, "imprimir", "RECIBO"), ("📑 Carnê", lambda: self.formulario("carne"), "carne", "CARNÊ"),
@@ -524,7 +524,7 @@ class JanelaContas(Janela):
         self.bind("<Insert>", lambda _e: self.nova())
         self.bind("<F2>", lambda _e: self.receber())
         self.bind("<Shift-F2>", lambda _e: self.estornar())
-        self.bind("<F5>", lambda _e: self.carregar() if self.parte else self.contas_da_parte())
+        self.bind("<F5>", lambda _e: self.contas_da_parte())
         self.bind("<F9>", lambda _e: self.cadastro_da_parte())
         self.bind("<F6>", lambda _e: self.contas_da_parte())
         self.bind("<F7>", lambda _e: self.itens())
@@ -619,6 +619,8 @@ class JanelaContas(Janela):
                 "documento": self.var_doc.get().strip(), "obs_venda": self.mostra_obs}
 
     def carregar(self):
+        if self.parte and not self.var_parte.get().strip():  # aqui sempre há um cliente: apagar o código volta ao de antes
+            self.var_parte.set(self.parte["id"])
         try:
             filtros = self.filtros()
             self.registros = self.app.api.lista_contas(self.tipo, **filtros)
@@ -630,6 +632,9 @@ class JanelaContas(Janela):
             return
         parte = filtros["parte_id"]
         self.l_parte.config(text=(self.nome_da_parte(parte) or "não cadastrado") if parte else "todos")
+        if self.parte and parte != str(self.parte["id"]):  # escolheu outro: a janela passa a ser a dele
+            self.parte = {"id": parte, "nome": self.nome_da_parte(parte) or f"código {parte}"}
+            self.title(f"Contas do {_rotulo(self.tipo).lower()} — {self.parte['nome']}")
         self.grade.delete(*self.grade.get_children())
         for r in self.registros:
             tag = "quitada" if r["quitado"] else "atrasada" if r["dias_atraso"] > 0 else ""
@@ -785,8 +790,9 @@ class JanelaContas(Janela):
             return None
 
     def contas_da_parte(self):
-        if self.parte:
-            return None
+        if self.parte:  # já está nas contas de um: procura outro, como no original (Opções > Procurar cliente, F5)
+            self.procurar()
+            return self
         r = self.marcadas()[0] if self.marcadas() else None
         codigo = str(r["parte"]) if r else self.var_parte.get().strip()
         if not codigo:

@@ -2808,6 +2808,17 @@ def _atualizacao_info(p: Pedido):
     return 200, {"versao": ultimo[0] if ultimo else atualizacao.versao_em_uso(), "tem_pacote": bool(ultimo)}
 
 
+@rota("POST", "/api/atualizacao/reiniciar", QUALQUER_LOGADO)
+def _atualizacao_reiniciar(p: Pedido):
+    """A versão nova já está instalada neste computador: o servidor abre de novo com ela. Sem versão nova, não faz nada."""
+    from opensac_core import atualizacao
+    if p.estado.reiniciar is None or atualizacao.versao_instalada() == atualizacao.versao_em_uso():
+        return 200, {"reiniciando": False}
+    p.auditar("servidor-reiniciado", f"versão {atualizacao.versao_em_uso()} para {atualizacao.versao_instalada()}")
+    p.estado.reiniciar()
+    return 200, {"reiniciando": True}
+
+
 @rota("GET", "/api/atualizacao/pacote", QUALQUER_LOGADO)
 def _atualizacao_pacote(p: Pedido):
     from opensac_core import atualizacao

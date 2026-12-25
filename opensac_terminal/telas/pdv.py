@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox, simpledialog, ttk
 
 from opensac_core.dinheiro import arredondar, repartir_desconto
+from opensac_core.servicos import numero_visivel
 from opensac_terminal.busca import filtrar_produtos
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
@@ -27,6 +28,7 @@ from opensac_terminal.telas.vendas import (
     EdicaoItens,
     RascunhoVenda,
     _pode_liberar,
+    acrescimos_de,
     aviso_do_cliente,
     confirmar_estoque_minimo,
     confirmar_precos,
@@ -73,6 +75,7 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.tabela: dict | None = None
         self.precos_tabela = None
         self.origem: int | None = None  # orçamento / venda guardada que esta venda conclui
+        self.obs = ""  # observação da pendente ou do orçamento importado
         self.precos_de: int | None = None  # de onde vieram os itens: os preços combinados lá valem aqui
         self.ultima: dict | None = None
         self.cliente: dict | None = None
@@ -432,7 +435,7 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
             numero = simpledialog.askinteger("Importar", "Número do orçamento ou da venda guardada:", parent=self)
         if not numero:
             return False
-        if self.itens and not messagebox.askyesno("Importar", "Substituir os itens que estão na tela?", parent=self):
+        if not self.resolver_itens():
             return False
         try:
             v = self.app.api.venda(numero)
@@ -447,7 +450,11 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         if v.get("vendedor_id"):
             self._escolher_vendedor(v["vendedor_id"])
         self.origem, self.chave = importar_orcamento(self, v, self.itens), uuid.uuid4().hex
+        self._continuando = v["id"] if v["situacao"] == "não concluída" else None
+        self.extras, self.obs, self.acrescimos = None, v.get("observacoes") or "", acrescimos_de(v)
+        self._mostrar_ramo()
         self.rotulo_item.config(text=f"Importado o nº {numero}")
+        self._guardada = self._foto() if self._continuando else None
         self._redesenhar()
         return True
 
@@ -498,14 +505,16 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         return JanelaLocalizarPessoa(self.app, papel, escolhido)
 
     def cancelar(self):
-        if self.itens and not messagebox.askyesno("Cancelar venda", "Cancelar a venda em andamento? Os itens saem da tela.", parent=self):
+        if self.itens and not messagebox.askyesno("Cancelar venda", "Cancelar a venda em andamento? Os itens saem da tela." + (
+                f"\n\nA venda nº {numero_visivel(self._continuando)} continua pendente como estava." if self._continuando else ""), parent=self):
             return
         self._nova()
 
     def _nova(self):
         self.itens, self.cliente, self.chave, self.origem, self.extras = [], None, uuid.uuid4().hex, None, None
         self._mostrar_ramo()
-        self.precos_de = None
+        self.precos_de = self._continuando = self._guardada = None
+        self.obs = ""
         self.acrescimos = {}
         if self._vendedor_fixo:  # a venda anterior pode ter saído no nome do vendedor do cliente
             self._escolher_vendedor(self._vendedor_fixo)
@@ -513,19 +522,27 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self._redesenhar()
         self.campo.focar()
 
+    def gravar_pendente(self, nota: str = "") -> dict | None:
+        """Grava a venda como não concluída. Pendente reaberta: por cima dela, com o mesmo número."""
+        try:
+            resp = self.app.api.vender(self.cliente["id"] if self.cliente else None,
+                                       [(p["id"], q, d, e, p.get("preco_manual")) for p, q, d, e in self.itens],
+                                       orcamento=True, pendente=True, precos_de=self.precos_de, extras=self.extras,
+                                       origem_id=self._continuando, vendedor_id=self._vendedor_id(),
+                                       observacoes=" · ".join(x for x in (self.obs, nota) if x), chave=self.chave,
+                                       tabela_id=self.tabela["id"] if self.tabela else None, acrescimos=self.acrescimos or None)
+        except ErroApi as e:
+            messagebox.showerror("PDV", str(e), parent=self)
+            return None
+        return self._ficou_guardada(resp)
+
     def ficar_pendente(self, pagamento: dict) -> bool:
         """Como no original: a venda fica pendente (não concluída), com o informado anotado; a próxima já começa."""
         partes = pagamento.get("partes") or []
         nota = ("Pendente: informado " + " + ".join(f"{p['rotulo']} {brl(p['valor'])}" for p in partes)
                 + f"; resto {brl(pagamento.get('resto', 0))}")
-        try:
-            resp = self.app.api.vender(self.cliente["id"] if self.cliente else None,
-                                       [(p["id"], q, d, e, p.get("preco_manual")) for p, q, d, e in self.itens],
-                                       orcamento=True, pendente=True, precos_de=self.precos_de, extras=self.extras,
-                                       vendedor_id=self._vendedor_id(), observacoes=nota, chave=self.chave,
-                                       tabela_id=self.tabela["id"] if self.tabela else None, acrescimos=self.acrescimos or None)
-        except ErroApi as e:
-            messagebox.showerror("PDV", str(e), parent=self)
+        resp = self.gravar_pendente(nota)
+        if resp is None:
             return False
         self.rotulo_ultima.config(text=f"Venda {resp.get('numero', resp['id'])} ficou PENDENTE · resto {brl(pagamento.get('resto', 0))}")
         messagebox.showinfo("Venda pendente", f"A venda ficou pendente (nº {resp.get('numero', resp['id'])}).\n{nota}.\n\n"
@@ -587,7 +604,8 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
                       bandeira_id=pagamento.get("bandeira_id"), pagamentos=pagamento.get("pagamentos"), caixa_id=caixa_id,
                       cartao=pagamento.get("cartao"), plano=pagamento.get("plano"), juro=pagamento.get("juro"),
                       origem_id=self.origem, tabela_id=self.tabela["id"] if self.tabela else None,
-                      acrescimos=self.acrescimos or None, precos_de=self.precos_de, extras=self.extras)
+                      acrescimos=self.acrescimos or None, precos_de=self.precos_de, extras=self.extras,
+                      observacoes=self.obs)
         itens = [(p["id"], q, d, e, p.get("preco_manual")) for p, q, d, e in self.itens]
         if pagamento.get("cliente") and not self.cliente:  # crediário: cliente escolhido na janela do parcelamento
             self.cliente = pagamento["cliente"]
@@ -627,12 +645,15 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         j = JanelaVenda(self.app, vendedor_id=vendedor)
         if itens or cliente:
             j.receber_do_pdv(itens, cliente)
-            j.origem, j.precos_de, j.extras = self.origem, self.precos_de, self.extras
+            j.origem, j.precos_de, j.extras, j._continuando = self.origem, self.precos_de, self.extras, self._continuando
+            j._guardada, j.acrescimos = self._guardada, dict(self.acrescimos)
+            j.var_obs.set(self.obs)
+            if self.tabela:
+                j.usar_tabela(self.tabela)
+            j._redesenhar()
             j._mostrar_ramo()
         return j
 
     def fechar(self):
-        if self.itens and not messagebox.askyesno("PDV", "Há uma venda em andamento. Fechar o PDV e perder os itens?", parent=self):
-            return
-        self.descartar_rascunho()
-        self.destroy()
+        if self.pode_sair():
+            self.destroy()

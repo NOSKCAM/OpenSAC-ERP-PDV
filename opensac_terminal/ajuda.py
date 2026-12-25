@@ -68,8 +68,8 @@ TOPICOS = [
                 "No instalador, em Tarefas adicionais, você marca quais deles ganham atalho na Área de Trabalho.",
                 "OpenSAC Portátil (vender fora da loja, no notebook, sem servidor e sem internet) tem instalador separado e pequeno: OpenSAC-Portatil-Setup.exe, na mesma página de versões."]),
          ("h", "Atualizações"),
-         ("p", "No servidor: Atualizar > ⚙ Configurar GitHub (repositório e token de leitura). Ao entrar, ele avisa quando "
-               "sai versão nova; os terminais se atualizam pelo servidor."),
+         ("p", "Saiu versão nova? O computador do servidor avisa sozinho, com o programa aberto, e pergunta se quer atualizar. "
+               "Clique em Sim e ele faz tudo. Os terminais avisam em seguida e pegam a mesma versão do servidor."),
          ("dica", "Mantenha o computador servidor ligado: sem ele, terminais e celulares não funcionam.")]},
     {"id": "antivirus", "cat": "Passo a passo", "titulo": "2. Antivírus e Windows sem bloquear o OpenSAC",
      "chaves": "antivirus panda defender seguranca windows smartscreen bloqueado suspeito excluir exclusao firewall "
@@ -383,15 +383,19 @@ TOPICOS = [
      "chaves": "atualizar atualizacao versao nova arquivo opensac-atualizacao servidor terminal voltar versao anterior github repositorio token",
      "blocos": [
          ("p", "Correções e novidades chegam num arquivo .opensac-atualizacao. Não precisa reinstalar nem recompilar."),
-         ("l", ["No computador do servidor: Ferramentas > Atualizar o OpenSAC… > Aplicar arquivo de atualização… e escolha o arquivo. Depois reinicie o computador (o servidor passa a usar o código novo).",
+         ("l", ["No computador do servidor: Ferramentas > Atualizar o OpenSAC… > Aplicar arquivo de atualização… e escolha o arquivo. O servidor liga de novo sozinho na versão nova e o programa reabre.",
                 "Nos outros computadores: ao entrar, o OpenSAC avisa que o servidor tem versão mais nova e atualiza sozinho (ou use “Pegar a atualização do servidor”).",
                 "O arquivo é conferido pela assinatura digital: se foi alterado ou não é do OpenSAC, nada é instalado.",
                 "Deu problema? “Voltar à versão anterior”. Se o programa nem abrir, abra pelo atalho com --sem-atualizacao (usa o código do instalador).",
                 "Ajuda > Sobre mostra a versão em uso."]),
-         ("p", "Pelo GitHub (opcional): as atualizações podem ficar num repositório privado. No computador do servidor, "
+         ("p", "Aviso automático: com o OpenSAC aberto no computador do servidor, ele olha de 15 em 15 minutos se saiu versão nova "
+               "(precisa de internet). Saiu: “Deseja atualizar agora?”. Com Sim, ele baixa, confere, instala, liga o servidor de novo e reabre o "
+               "programa em cerca de um minuto; os outros computadores e os celulares entram de novo. Com Não, pergunta só no outro dia ou ao "
+               "abrir o programa. No meio de uma venda ele espera. Para desligar: desmarque “Avisar quando sair versão nova”."),
+         ("p", "Repositório próprio (opcional): as atualizações podem ficar num repositório privado. No computador do servidor, "
                "“Configurar GitHub” pede o repositório (dono/nome) e um token só de leitura, que fica só naquele computador "
-               "(não vai no banco, no backup nem na exportação). Depois, “Buscar atualização no GitHub” — e o OpenSAC também "
-               "olha sozinho uma vez por dia ao entrar. Os terminais continuam pegando do servidor."),
+               "(não vai no banco, no backup nem na exportação). Se ele falhar, vale a página pública. "
+               "Os terminais continuam pegando do servidor."),
      ]},
     {"id": "busca_produto", "cat": "Vendas", "titulo": "Busca enquanto digita: produto, cliente e vendedor (autocompletar)",
      "chaves": "busca produto cliente vendedor pessoa nome cpf telefone autocompletar sugestoes lista suspensa digitar codigo descricao alt seta baixo procurar localizar mais vendido promocao estoque",
@@ -415,6 +419,8 @@ TOPICOS = [
                 "Vendedor: é obrigatório. Sem escolher o vendedor não dá para lançar produto nem concluir. Se não existir nenhum, cadastre em Vendedores.",
                 "Ao clicar em Vendas, se houver vendas não concluídas aparece a lista (também com F4): escolha uma com as setas e Enter, ou “＋ Venda em branco”.",
                 "Salvar (Ctrl+S): guarda a venda como não concluída, sem mexer no estoque nem criar contas. Reabra por 📋 Em aberto ou F4.",
+                "Fechar com itens na tela pergunta: Deixar pendente (fica guardada, F4), Descartar ou Voltar. Vale também no PDV, ao abrir outra venda e ao sair do programa.",
+                "Venda pendente reaberta: se nada mudou, fecha sem perguntar e continua pendente. Se mudou, dá para deixar pendente com as mudanças (mesmo número) ou descartar só as mudanças: a venda não se perde.",
                 "Importar orçamento: avisa os produtos sem estoque e pergunta se o orçamento deve ser excluído. Sim: ele sai da lista quando a venda for concluída. Não: continua aberto para usar de novo.",
                 "Preço combinado: o orçamento que vira venda mantém o preço que foi dado, mesmo se o produto mudou de preço. Para usar o de hoje: Aplicar preços atuais. Ao clonar, se algum preço mudou, o programa pergunta.",
                 "Preço diferente da tabela: quem não tem a permissão “Confirmar venda com preço diferente da tabela” vê a lista ao concluir e precisa da autorização de quem tem. Para o aviso aparecer sempre: Configurações locais > Vendas.",
@@ -648,7 +654,7 @@ TOPICOS = [
                 "↶ Estornar: desfaz o recebimento. Se ele gerou conta de restante ainda em aberto, ela é apagada.",
                 "☰ Itens da venda (F7) ou duplo clique: mostra os produtos da venda (ou compra) que gerou a conta, com vendedor e observações.",
                 "F9 abre o cadastro do cliente (ou fornecedor) da conta marcada; Shift+F2 estorna.",
-                "👤 Contas do cliente (F5): abre só as contas daquele cliente. Também abre pelo cadastro de Pessoas, pela venda e pelo menu Movimentação.",
+                "👤 Contas do cliente (F5): abre só as contas daquele cliente. Já dentro delas, o mesmo botão (ou F5) procura outro cliente e mostra as contas dele. Também abre pelo cadastro de Pessoas, pela venda e pelo menu Movimentação.",
                 "➗ Parcelamento: divide um valor em parcelas; dê duplo clique numa parcela para mudar vencimento ou valor (a diferença precisa zerar).",
                 "% Alterar juro: troca o juro mensal das contas em aberto de um cliente ou de um período.",
                 "📊 Relatórios: emitidas, emissão × recebimento, prazos, em aberto por cliente / bairro / vencimento, totais por cliente e recebidas. Com um cliente no filtro, saem só dele.",

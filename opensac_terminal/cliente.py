@@ -244,6 +244,10 @@ class ClienteApi:
     def atualizacao_do_servidor(self) -> dict:
         return self._chamar("/api/atualizacao")
 
+    def reiniciar_servidor(self) -> bool:
+        """Servidor já atualizado no disco: abre de novo com a versão nova. False = não precisava."""
+        return bool(self._chamar("/api/atualizacao/reiniciar", "POST", {}).get("reiniciando"))
+
     def baixar_atualizacao(self) -> bytes:
         return self._baixar("/api/atualizacao/pacote")
 

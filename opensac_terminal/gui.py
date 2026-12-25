@@ -24,7 +24,7 @@ from opensac_terminal.opcoes_locais import (
 from opensac_terminal.telas.ajuda import abrir_ajuda
 from opensac_terminal.telas.atualizar import (
     JanelaAtualizar,
-    avisar_se_servidor_tem_nova,
+    vigiar_atualizacao,
 )
 from opensac_terminal.telas.bancario import (
     JanelaContasBancarias,
@@ -62,6 +62,8 @@ from opensac_terminal.telas.compras import JanelaCompras
 from opensac_terminal.telas.conferencia import JanelaConferencia
 from opensac_terminal.telas.config_local import JanelaConfigLocal
 from opensac_terminal.telas.consulta_precos import JanelaConsultaPrecos
+from opensac_terminal.telas.copia import TITULO as TITULO_COPIA
+from opensac_terminal.telas.copia import JanelaCopia, texto_do_resultado
 from opensac_terminal.telas.devolucao import JanelaDevolucao
 from opensac_terminal.telas.erro import JanelaErro
 from opensac_terminal.telas.escolha_visual import JanelaEscolhaVisual, falta_responder
@@ -95,8 +97,6 @@ from opensac_terminal.telas.relatorios import JanelaRelatorios
 from opensac_terminal.telas.suporte import JanelaSuporte
 from opensac_terminal.telas.tabela import JanelaTabela  # noqa: F401
 from opensac_terminal.telas.tabelas import JanelaTabelasPreco
-from opensac_terminal.telas.copia import TITULO as TITULO_COPIA
-from opensac_terminal.telas.copia import JanelaCopia, texto_do_resultado
 from opensac_terminal.telas.tecnobyte import JanelaTecnobyte
 from opensac_terminal.telas.tela_solucionador import JanelaSolucionador  # noqa: F401
 from opensac_terminal.telas.usuarios import JanelaUsuarios
@@ -536,7 +536,7 @@ class App(tk.Tk):
 
     def _avisos_ao_entrar(self, senha_padrao: bool) -> None:
         self.after(1500, self.lembrar_backup)
-        self.after(4000, lambda: avisar_se_servidor_tem_nova(self, self))  # o servidor foi atualizado: oferece aqui
+        self.after(4000, lambda: vigiar_atualizacao(self))  # o servidor foi atualizado: oferece aqui
         if senha_padrao:  # banco novo: lembra de trocar a senha de fábrica (não obriga, como no original)
             self.after(600, lambda: messagebox.showwarning(
                 "Senha padrão", "Você entrou com a senha de fábrica (ADM / 12345).\n"

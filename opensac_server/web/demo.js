@@ -164,7 +164,8 @@
     "/api/vendas": (c) => {
       const itens = c.itens.map((i) => {
         const p = d.produtos.find((x) => x.id === i.produto_id);
-        const preco = c.tabela_id ? GET["/api/tabelas-preco"](new URLSearchParams({ id: c.tabela_id })).produtos.find((x) => x.produto_id === p.id).preco : p.preco_vigente || p.preco;
+        let preco = c.tabela_id ? GET["/api/tabelas-preco"](new URLSearchParams({ id: c.tabela_id })).produtos.find((x) => x.produto_id === p.id).preco : p.preco_vigente || p.preco;
+        if (i.preco != null) preco = i.preco;
         return { produto_id: p.id, descricao: p.descricao, unidade: p.unidade, quantidade: i.quantidade, preco, desconto: i.desconto || 0, total: r2(preco * i.quantidade - (i.desconto || 0)) };
       });
       const total = r2(itens.reduce((s, i) => s + i.total, 0));
@@ -176,8 +177,10 @@
         if (Math.abs(soma - total) > 0.01) erro("a soma das partes não fecha com o total da venda");
         c.recebido = c.pagamentos.reduce((s, p) => s + (p.recebido || p.valor), 0);
       }
-      const venda = { id: novoId(d.vendas), data: hoje(), cliente: cli ? cli.nome : "", itens, total, forma: formaFinal,
-        situacao: c.pendente ? "pendente" : c.orcamento ? "orçamento" : "concluída", caixa_id: c.caixa_id, troco: c.recebido > total ? r2(c.recebido - total) : 0 };
+      const antes = d.vendas.find((v) => v.id === c.origem_id);
+      if (antes) { if (antes.situacao !== "não concluída") erro("a venda não está mais em aberto"); d.vendas.splice(d.vendas.indexOf(antes), 1); }
+      const venda = { id: antes ? antes.id : novoId(d.vendas), data: hoje(), vendedor_id: c.vendedor_id, observacoes: c.observacoes, cliente: cli ? cli.nome : "", itens, total, forma: formaFinal,
+        situacao: c.pendente ? "não concluída" : c.orcamento ? "orçamento" : "concluída", caixa_id: c.caixa_id, troco: c.recebido > total ? r2(c.recebido - total) : 0 };
       if (!c.orcamento) {
         for (const i of itens) d.produtos.find((x) => x.id === i.produto_id).estoque -= i.quantidade;
         const partes = c.forma === "varias" ? c.pagamentos : [{ forma: c.forma, valor: total, parcelas: c.parcelas, cliente_id: cli && cli.id }];

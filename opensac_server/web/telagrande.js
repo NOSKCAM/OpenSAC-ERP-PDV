@@ -26,7 +26,7 @@ const TABELAS = {
   feitas: { attr: "feita", colunas: [["Pagamento", (c) => c.data_recebimento, "data"], ["Nome", (c) => c.nome, "larga"], ["Parcela", (c) => c.parcela], ["Vencimento", (c) => c.vencimento, "data"], ["Valor", (c) => c.valor, "din"],
     ["Pago", (c) => c.total_recebido || c.pago || c.valor, "din"], ["Forma", (c) => c.forma_recebimento]] },
   venda: { attr: "item", fixa: true, colunas: [["Código", (i) => i.produto.codigo], ["Descrição", (i) => i.produto.descricao, "larga"], ["Un.", (i) => i.produto.unidade],
-    ["Quantidade", (i) => i.qtd, "num", (i) => `<div class="qtd"><button data-menos="${i.produto.id}" aria-label="Menos">−</button><span class="num">${qtdBr(i.qtd)}</span><button data-mais="${i.produto.id}" aria-label="Mais">+</button></div>`],
+    ["Quantidade", (i) => i.qtd, "num", (i) => `<div class="qtd"><button data-menos="${chaveItem(i)}" aria-label="Menos">−</button><span class="num">${qtdBr(i.qtd)}</span><button data-mais="${chaveItem(i)}" aria-label="Mais">+</button></div>`],
     ["Preço", (i) => precoVenda(i.produto), "din"], ["Desconto", (i) => i.desconto || 0, "din"], ["Total", (i) => arredondar(precoVenda(i.produto) * i.qtd) - (i.desconto || 0), "din"]] },
 };
 const ordemDe = {}, marcadaEm = {};
@@ -37,7 +37,7 @@ function celula([, valor, tipo, html], x) {
   return tipo === "din" ? brl(v) : tipo === "data" ? (v ? dataBr(v) : "") : tipo === "num" ? qtdBr(v) : esc(v ?? "");
 }
 function grade(nome, dados) {
-  const { attr, colunas, fixa } = TABELAS[nome], ordem = ordemDe[nome], id = (x) => (x.produto ? x.produto.id : x.id);
+  const { attr, colunas, fixa } = TABELAS[nome], ordem = ordemDe[nome], id = (x) => (x.produto ? chaveItem(x) : x.id);
   const alinha = (t) => (t === "num" || t === "din" ? "d" : t === "larga" ? "larga" : "");
   const linhas = ordem ? dados.slice().sort((a, b) => comparar(colunas[ordem.c][1](a), colunas[ordem.c][1](b)) * (ordem.desce ? -1 : 1)) : dados;
   return `<div class="grade-pc"><table data-grade="${nome}"><thead><tr>${colunas.map((c, n) => `<th class="${alinha(c[2])}"${ordem && ordem.c === n ? ` aria-sort="${ordem.desce ? "descending" : "ascending"}"` : ""}>${
@@ -170,9 +170,7 @@ function andar(passo) {  // setas: sugestões do Vender primeiro, depois a tabel
   return true;
 }
 function vendaNovaPc() {
-  if (carrinho.itens.size && !confirm("Começar uma venda nova? Os itens desta venda serão tirados.")) return;
-  carrinho.itens.clear(); for (const k of ["pedCli", "pedObs", "tabela"]) delete vendaAtual[k];
-  irPara("vender");
+  resolverVenda(() => irPara("vender"));
 }
 function teclaPc(ev) {
   const t = ev.key, c = ev.ctrlKey || ev.metaKey, em = document.activeElement, folha = $("camadaFolha").querySelector(".folha");

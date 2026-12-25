@@ -125,6 +125,7 @@ class Estado:
         self.fabrica = sqlite3.Connection
         self.trava_copia: threading.Lock | None = None  # ligada: este servidor atende um terminal na última cópia do banco
         self.copia_de: str | None = None
+        self.reiniciar = None  # função que fecha e abre este servidor de novo (só no servidor de verdade: ver main)
 
     def origens_pwa(self) -> set[str]:
         """Endereços do app de celular hospedado fora (Configurações globais > pwa_origens), relidos a cada 30 s."""
@@ -764,8 +765,16 @@ def main(argv=None) -> None:
         servicos.garantir_usuario_padrao(con)  # banco novo: ADM / 12345, como no original
     finally:
         con.close()
+    limite = time.monotonic() + (30 if os.environ.pop("OPENSAC_REINICIO", "") else 0)  # reabrindo: o anterior ainda pode estar soltando a porta
     try:
-        srv = criar_servidor(args.banco, args.host, args.porta, args.cert, args.chave)
+        while True:
+            try:
+                srv = criar_servidor(args.banco, args.host, args.porta, args.cert, args.chave)
+                break
+            except OSError:
+                if time.monotonic() >= limite:
+                    raise
+                time.sleep(1)
     except OSError as e:
         _avisar(f"O servidor não ligou: a porta {args.porta} está sendo usada por outro programa.\n\n({e})")
         raise SystemExit(1) from None
@@ -796,6 +805,15 @@ def main(argv=None) -> None:
             time.sleep(60)  # confere a cada minuto: o backup sai na hora escolhida
     threading.Thread(target=_backup_diario, daemon=True).start()
     srv.estado.ponte.ligar()
+    abrir_outra_vez = threading.Event()
+
+    def _reiniciar():
+        def rodar():
+            time.sleep(1)  # a resposta de quem pediu sai antes
+            abrir_outra_vez.set()
+            srv.shutdown()
+        threading.Thread(target=rodar, daemon=True).start()
+    srv.estado.reiniciar = _reiniciar
     from opensac_server import bandeja
     bandeja.ligar(args.banco, srv.estado.ponte.pedir, lambda: threading.Thread(target=srv.shutdown, daemon=True).start())
     esquema = "https" if args.cert and args.chave else "http"
@@ -805,6 +823,11 @@ def main(argv=None) -> None:
         srv.serve_forever()
     finally:
         em_uso.close()
+    if abrir_outra_vez.is_set():
+        time.sleep(2)  # o que estava sendo gravado termina
+        srv.server_close()
+        from opensac_core.atualizacao import abrir_de_novo
+        abrir_de_novo(OPENSAC_REINICIO="1")
 
 
 if __name__ == "__main__":

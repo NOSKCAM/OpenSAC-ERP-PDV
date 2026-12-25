@@ -288,7 +288,23 @@ let token = localStorage.getItem("token") || sessionStorage.getItem("token");
 let base = (localStorage.getItem("servidor") || "").replace(/\/+$/, "");
 let abaAtual = "inicio";
 const cache = {};
-const carrinho = { itens: new Map() };  // produto_id -> {produto, qtd}
+const carrinho = { itens: new Map() };  // produto_id -> {produto, qtd}; segunda linha do mesmo produto (caixa e unidade): chave negativa
+const chaveItem = (i) => i.chave ?? i.produto.id;
+const idsDoCarrinho = () => [...new Set([...carrinho.itens.values()].map((i) => i.produto.id))];
+// mais uma unidade: soma na linha do produto. A linha de caixa/fardo de uma venda pendente fica como está e o avulso entra em outra
+function porNoCarrinho(p, qtd = 1) {
+  const linha = [...carrinho.itens.values()].find((i) => i.produto.id === p.id && !i.embalagem);
+  if (linha) { linha.qtd += qtd; return; }
+  juntarLinha({ produto: p, qtd, desconto: 0 });
+}
+function juntarLinha(item) {
+  item.chave = carrinho.itens.has(item.produto.id) ? Math.min(0, ...carrinho.itens.keys()) - 1 : item.produto.id;
+  carrinho.itens.set(item.chave, item);
+}
+function limparVenda() {
+  carrinho.itens.clear();
+  for (const k of ["pedCli", "pedObs", "extras", "tabela", "pendente", "cliId", "acrescimos"]) delete vendaAtual[k];
+}
 
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -413,7 +429,7 @@ for (const b of ["btnDemo", "btnDemoEntrada"]) $(b).addEventListener("click", as
 function encerrar() {
   if (demo) { demo = false; localStorage.removeItem("demo"); if (window.demoApagar) window.demoApagar(); }
   token = null; localStorage.removeItem("token"); sessionStorage.removeItem("token");
-  carrinho.itens.clear(); fecharFolha();
+  limparVenda(); fecharFolha();
   eu = { permissoes: [] }; $("conteudo").innerHTML = "";  // nada da loja fica na tela nem na memória depois de sair
   if (window.caches) caches.keys().then((ks) => ks.filter((k) => !k.startsWith("opensac-casca")).forEach((k) => caches.delete(k)));
   prepararLogin();
@@ -634,9 +650,7 @@ async function telaProdutos() { desta();
         : '<p class="vazio">Nenhum produto encontrado.</p>';
       $("listaProd").querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
         const p = produtos.find((x) => String(x.id) === b.dataset.add);
-        const atual = carrinho.itens.get(p.id);
-        carrinho.itens.set(p.id, { ...atual, produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
-        atualizarCarrinho();
+        porNoCarrinho(p); atualizarCarrinho();
       }));
     };
     $("buscaProd").addEventListener("input", desenhar);
@@ -646,8 +660,7 @@ async function telaProdutos() { desta();
     });
     $("lerProd").onclick = () => lerCodigo((codigo) => {
       const p = produtos.find((x) => String(x.codigo_barras || "") === codigo || String(x.codigo) === codigo);
-      if (p) { const atual = carrinho.itens.get(p.id); carrinho.itens.set(p.id, { ...atual, produto: p, qtd: (atual ? atual.qtd : 0) + 1 });
-               atualizarCarrinho(); avisar("+1 " + p.descricao); }
+      if (p) { porNoCarrinho(p); atualizarCarrinho(); avisar("+1 " + p.descricao); }
       else { $("buscaProd").value = codigo; desenhar(); return false; }
       return true;
     });
@@ -660,10 +673,11 @@ function arredondar(v) {
   return (c - i === 0.5 ? i + (i % 2) : Math.round(c)) / 100;
 }
 // preço de uma unidade na venda: o da tabela escolhida (vendaAtual.tabela) ou o normal, com a promoção do dia
-const precoVenda = (p) => Number((vendaAtual.tabela && vendaAtual.tabela.precos[p.id]) ?? p.preco_vigente ?? p.preco ?? 0);
+const precoVenda = (p) => Number(p.preco_manual ?? (vendaAtual.tabela && vendaAtual.tabela.precos[p.id]) ?? p.preco_vigente ?? p.preco ?? 0);
 function totalCarrinho() {
   let n = 0, t = 0;
   carrinho.itens.forEach(({ produto, qtd, desconto }) => { n += qtd; t += arredondar(qtd * precoVenda(produto)) - (desconto || 0); });
+  if (n) t += vendaAtual.acrescimos ? Object.values(vendaAtual.acrescimos).reduce((s, v) => s + v, 0) : 0;  // frete e despesas da pendente
   return { n, t: Math.round(t * 100) / 100 };
 }
 function atualizarCarrinho() {
@@ -684,10 +698,19 @@ function svgQr(matriz) {
 }
 async function avisosDaVenda(cliente, comItens = true) {
   if (!cliente) return;
-  const l = await post("/api/vendas/avisos", { cliente_id: cliente.id, produto_ids: comItens ? [...carrinho.itens.keys()] : [] }).catch(() => []);
+  const l = await post("/api/vendas/avisos", { cliente_id: cliente.id, produto_ids: comItens ? idsDoCarrinho() : [] }).catch(() => []);
   if (l.length) alert(l.join("\n"));
 }
-const clientePeloNome = (clientes, nome) => (nome ? clientes.find((c) => semAcento(c.nome) === semAcento(nome)) : null);
+// dois clientes com o mesmo nome: na venda pendente vale o que ela já tinha
+const clientePeloNome = (clientes, nome) => (nome ? clientes.find((c) => c.id === vendaAtual.cliId && semAcento(c.nome) === semAcento(nome))
+  || clientes.find((c) => semAcento(c.nome) === semAcento(nome)) : null);
+// a venda da tela como o servidor recebe (pagamento, pendente ou orçamento)
+const corpoDaVenda = (cliente) => ({ cliente_id: cliente ? cliente.id : null, vendedor_id: Number(vendaAtual.pedVend) || null,
+  observacoes: (vendaAtual.pedObs || "").trim(), extras: vendaAtual.extras, tabela_id: vendaAtual.tabela ? vendaAtual.tabela.id : null,
+  origem_id: vendaAtual.pendente ? vendaAtual.pendente.id : null, precos_de: vendaAtual.pendente ? vendaAtual.pendente.id : null, acrescimos: vendaAtual.acrescimos,
+  chave: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+  itens: [...carrinho.itens.values()].map(({ produto, qtd, desconto, embalagem }) => ({ produto_id: produto.id, quantidade: qtd, desconto: desconto || 0,
+    embalagem: embalagem || null, preco: produto.preco_manual ?? null })) });
 async function abrirPedido() {
   abrirFolha("Pagamento", '<p class="vazio">Carregando…</p>', async (f) => {
     let clientes = [], vendedores = [], cx = null, pref = {}, bandeiras = [], administradoras = [];
@@ -839,10 +862,8 @@ async function abrirPedido() {
       const erro = (m) => { const e = f.querySelector("#erroPed"); e.textContent = m; e.scrollIntoView({ block: "center" }); };
       const nome = (lembrar.pedCli || "").trim(), cliente = acharCliente(nome);
       if (nome && !cliente) return erro("Escolha um cliente da lista (ou deixe vazio).");
-      const corpoBase = () => ({ cliente_id: cliente ? cliente.id : null, vendedor_id: Number(lembrar.pedVend) || null,
-        observacoes: (lembrar.pedObs || "").trim(), extras: lembrar.extras, tabela_id: vendaAtual.tabela ? vendaAtual.tabela.id : null, chave: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
-        itens: [...carrinho.itens.values()].map(({ produto, qtd, desconto }) => ({ produto_id: produto.id, quantidade: qtd, desconto: desconto || 0 })) });
-      if (!escolhaVenda()) return enviar(ev, { ...corpoBase(), orcamento: true }, "Orçamento salvo");
+      const corpoBase = () => corpoDaVenda(cliente);
+      if (!escolhaVenda()) return enviar(ev, { ...corpoBase(), orcamento: true, origem_id: null }, "Orçamento salvo");
       const nomeOutro = st.forma === "crediario" && dividindo() ? campo.outro : "";
       const outro = nomeOutro ? acharCliente(nomeOutro) : null;
       if (nomeOutro && !outro) return erro("Escolha o outro cliente da lista.");
@@ -893,14 +914,14 @@ async function abrirPedido() {
       if (!corpo.orcamento && corpo.cliente_id && pref.venda_aviso_cliente_concluir === "1") await avisosDaVenda({ id: corpo.cliente_id }, false);
       try {
         const r = await post("/api/vendas", corpo);
-        const vendidos = [...carrinho.itens.keys()];
-        carrinho.itens.clear(); atualizarCarrinho(); delete vendaAtual.pedCli; delete vendaAtual.pedObs; delete vendaAtual.extras; delete vendaAtual.tabela;
-        if (abaAtual === "vender") { desenharItens(); mostrarNumeroVenda(); }
+        const vendidos = idsDoCarrinho();
+        limparVenda(); atualizarCarrinho();
+        if (abaAtual === "vender") telaVender();
         for (const k of ["produtos", "clientes"]) delete cache[k];
         f.querySelector(".corpo").innerHTML = `<p class="vazio"><b>${titulo} · nº ${r.numero || r.id}.</b><br>Total ${brl(r.total)}
           ${r.troco ? `<br><span class="grande">Troco ${brl(r.troco)}</span>` : ""}
           ${r.aviso ? "<br>" + esc(r.aviso) : ""}
-          ${corpo.pendente ? "<br>Para concluir depois, abra a venda no computador (Em aberto, F4). O valor informado não entrou no caixa." : ""}</p>
+          ${corpo.pendente ? "<br>Para concluir depois: Vender > Pendentes (no computador, F4). O valor informado não entrou no caixa." : ""}</p>
           <div class="pilha"><div class="duas"><button class="botao sec" id="pdfPed">PDF / compartilhar</button><button class="botao sec" id="impPed">Imprimir</button></div>
           <button class="botao" id="okPed">Pronto</button></div>`;
         f.querySelector("#impPed").onclick = () => imprimir("/api/vendas/pdf?id=" + r.id, `${titulo} nº ${r.numero || r.id}`);
@@ -1298,8 +1319,7 @@ async function fichaProduto(produto, inicial) {
     const erro = (e) => { f.querySelector("#pErro").textContent = e.message; };
     if (!novo) {
       f.querySelector("#pAdd").onclick = () => {
-        const atual = carrinho.itens.get(produto.id);
-        carrinho.itens.set(produto.id, { ...atual, produto, qtd: (atual ? atual.qtd : 0) + 1 }); atualizarCarrinho(); fecharFolha();
+        porNoCarrinho(produto); atualizarCarrinho(); fecharFolha();
       };
       f.querySelector("#pCons").onclick = () => consultaProduto(produto);
       for (const [b, fn] of [["#pEst", ajustarEstoque], ["#pEmb", embalagensDoProduto], ["#pPromo", (p) => fichaPromocao(p, null)]]) if (f.querySelector(b)) f.querySelector(b).onclick = () => fn(produto);
@@ -1862,8 +1882,63 @@ function telaAparencia() {
 const vendaAtual = {};  // vendedor, cliente e observação da venda em andamento (pedVend, pedCli, pedObs)
 // Número que esta venda deve receber. Quem dá o número de verdade é o servidor, ao concluir: dois aparelhos nunca ficam com o mesmo.
 async function mostrarNumeroVenda() {
+  if (vendaAtual.pendente) { $("vNumero").textContent = "Continuando a nº " + vendaAtual.pendente.numero; return; }
   try { const r = await api("/api/vendas/proximo"); if ($("vNumero")) $("vNumero").textContent = "Venda nº " + r.numero; }
   catch (e) { /* sem permissão para consultar vendas ou sem rede: fica “Venda nova” */ }
+}
+// Venda pendente (não concluída), como no computador: não mexe em estoque nem caixa e continua com o mesmo número
+async function deixarPendente() {
+  const nome = (vendaAtual.pedCli || "").trim(), cliente = nome ? clientePeloNome(await obter("clientes", "/api/clientes?leve=1"), nome) : null;
+  if (nome && !cliente) throw new Error("Escolha um cliente da lista (ou deixe vazio).");
+  const r = await post("/api/vendas", { ...corpoDaVenda(cliente), orcamento: true, pendente: true });
+  limparVenda(); atualizarCarrinho();
+  avisar(`Venda nº ${r.numero || r.id} ficou pendente.${r.aviso ? " " + r.aviso : ""}`);
+}
+// vai sair da venda com itens na tela: deixa pendente, descarta ou volta
+function resolverVenda(seguir) {
+  if (!carrinho.itens.size) { limparVenda(); seguir(); return; }
+  const p = vendaAtual.pendente;
+  abrirFolha("Venda não concluída", `<p class="sub">${p ? `É a pendente nº ${esc(p.numero)}. Descartando, só as mudanças de agora se perdem: ela continua pendente como estava.`
+    : "Pendente, ela fica guardada para terminar depois."}</p><div class="erro" id="rvErro" role="alert"></div>
+    <div class="pilha"><button class="botao" id="rvPend">Deixar pendente</button><button class="botao sec" id="rvDesc">${p ? "Descartar as mudanças" : "Descartar os itens"}</button>
+    <button class="botao sec" id="rvVolta">Voltar para a venda</button></div>`, (f) => {
+    f.querySelector("#rvPend").onclick = tentar(f.querySelector("#rvErro"), async () => { await deixarPendente(); fecharFolha(); seguir(); });
+    f.querySelector("#rvDesc").onclick = () => { limparVenda(); atualizarCarrinho(); fecharFolha(); seguir(); };
+    f.querySelector("#rvVolta").onclick = fecharFolha;
+  });
+}
+function listaPendentes() {
+  abrirFolha("Vendas pendentes", '<p class="vazio">Carregando…</p>', async (f) => {
+    const corpo = f.querySelector(".corpo");
+    try {
+      const l = (await api("/api/vendas?abertas=1")).filter((v) => v.situacao === "não concluída");
+      corpo.innerHTML = l.length ? '<div class="lista">' + l.map((v) => `<button class="item" data-pend="${v.id}"><div class="meio">
+        <div class="titulo">${esc(v.cliente || "Consumidor final")}</div><div class="sub num">nº ${esc(v.numero || v.id)} · ${dataBr(v.data)}</div></div>
+        <div class="lado num"><b>${brl(v.total)}</b></div></button>`).join("") + "</div>" : '<p class="vazio">Nenhuma venda pendente.</p>';
+      corpo.querySelectorAll("[data-pend]").forEach((b) => b.onclick = () => { fecharFolha();
+        resolverVenda(() => continuarPendente(Number(b.dataset.pend)).catch((e) => avisar(e.message))); });
+    } catch (e) { corpo.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  });
+}
+async function continuarPendente(id) {
+  const [v, produtos] = await Promise.all([api("/api/vendas?id=" + id), obter("produtos", "/api/produtos?leve=1")]);
+  if (v.situacao !== "não concluída") throw new Error("Esta venda não está mais pendente.");
+  limparVenda();
+  const fora = [];
+  for (const i of v.itens) {
+    const p = produtos.find((x) => x.id === i.produto_id);
+    if (!p) { fora.push(i.descricao); continue; }
+    const proprio = i.embalagem || Math.abs(precoVenda(p) - i.preco) >= 0.005;  // o preço combinado lá vale aqui
+    juntarLinha({ produto: proprio ? { ...p, preco_manual: i.preco, unidade: i.unidade } : p, qtd: i.quantidade, desconto: i.desconto || 0, embalagem: i.embalagem || null });
+  }
+  vendaAtual.pendente = { id, numero: v.numero || id };
+  if (v.vendedor_id) vendaAtual.pedVend = String(v.vendedor_id);
+  if (v.cliente) { vendaAtual.pedCli = v.cliente.nome; vendaAtual.cliId = v.cliente_id; }
+  vendaAtual.pedObs = v.observacoes || "";
+  const extras = ["frete", "seguro", "despesas"].filter((c) => v[c]);
+  if (extras.length) vendaAtual.acrescimos = Object.fromEntries(extras.map((c) => [c, v[c]]));
+  atualizarCarrinho(); irPara("vender");
+  if (fora.length) alert("Produto inativo ou removido, ficou de fora: " + fora.join(", "));
 }
 async function telaVender() { desta();
   $("conteudo").innerHTML = '<p class="vazio">Carregando…</p>';
@@ -1875,7 +1950,8 @@ async function telaVender() { desta();
   } catch (e) { falhou(e); return; }
   $("conteudo").innerHTML = `
     <div class="linha-acoes" style="justify-content:space-between;align-items:center"><div class="titulo num" id="vNumero">Venda nova</div>
-      <button class="botao sec" id="vLocalizar" style="width:auto;padding:9px 14px">Localizar venda</button></div>
+      <div style="display:flex;gap:8px">${pode("vendas:ver") ? '<button class="botao sec" id="vPendentes" style="width:auto;padding:9px 14px">Pendentes</button>' : ""}
+      <button class="botao sec" id="vLocalizar" style="width:auto;padding:9px 14px">Localizar</button></div></div>
     <div class="duas">
       <div><label class="campo" for="vVend">Vendedor</label>
         <select class="campo-ent" id="vVend"><option value="">Escolha</option>${vendedores.filter((v) => v.ativo !== 0)
@@ -1890,11 +1966,15 @@ async function telaVender() { desta();
       <button class="quadrado" id="vCam" aria-label="Ler código de barras com a câmera">${ICONE_CAMERA}</button></div>
     <div id="vSugestoes"></div>
     <div id="vItens"></div>
+    <button class="botao sec" id="vDeixar" style="margin-top:12px" hidden>Deixar pendente</button>
     <div style="height:84px"></div>
     <div class="total-fixo"><div class="meio"><div class="sub" id="vQtd"></div><div class="grande num" id="vTotal"></div></div>
       <button class="botao" id="vPagar" style="width:auto;padding:13px 22px">Pagamento</button></div>`;
   $("carrinho").hidden = true;
   $("vLocalizar").onclick = () => { irPara("vendas"); $("buscaVendas").focus(); };
+  if ($("vPendentes")) $("vPendentes").onclick = listaPendentes;
+  $("vDeixar").onclick = async () => { const b = $("vDeixar"); b.disabled = true;
+    try { await deixarPendente(); telaVender(); } catch (e) { avisar(e.message); b.disabled = false; } };
   mostrarNumeroVenda();
   if (!vendaAtual.pedVend || vendedorTravado()) vendaAtual.pedVend = eu.vendedor_id ? String(eu.vendedor_id) : vendaAtual.pedVend;
   $("vVend").value = vendaAtual.pedVend || ""; $("vVend").disabled = vendedorTravado(); $("vCli").value = vendaAtual.pedCli || "";
@@ -1910,8 +1990,7 @@ async function telaVender() { desta();
   $("vCli").oninput = () => { vendaAtual.pedCli = $("vCli").value; };
   $("vCli").onchange = () => avisosDaVenda(clientePeloNome(clientes, $("vCli").value.trim()));
   const por = (p, qtd = 1) => {
-    const atual = carrinho.itens.get(p.id);
-    carrinho.itens.set(p.id, { produto: p, qtd: (atual ? atual.qtd : 0) + qtd, desconto: atual ? atual.desconto || 0 : 0 });
+    porNoCarrinho(p, qtd);
     if (navigator.vibrate) navigator.vibrate(30);
     desenharItens();
   };
@@ -1961,14 +2040,15 @@ async function telaVender() { desta();
 function desenharItens() {
   if (!$("vItens")) { atualizarCarrinho(); return; }
   const itens = [...carrinho.itens.values()];
-  $("vItens").innerHTML = itens.length ? (emTabela() ? grade("venda", itens) : '<div class="lista">' + itens.map(({ produto, qtd, desconto }) => {
-    const preco = precoVenda(produto);
-    return `<div class="item"><button class="meio" data-item="${produto.id}" style="background:none;border:0;text-align:left;padding:0">
+  $("vDeixar").hidden = !itens.length;
+  $("vItens").innerHTML = itens.length ? (emTabela() ? grade("venda", itens) : '<div class="lista">' + itens.map((i) => {
+    const { produto, qtd, desconto, embalagem } = i, preco = precoVenda(produto), chave = chaveItem(i);
+    return `<div class="item"><button class="meio" data-item="${chave}" style="background:none;border:0;text-align:left;padding:0">
       <div class="titulo">${esc(produto.descricao)}</div>
-      <div class="sub num">${brl(preco)} cada${desconto ? " · desc. " + brl(desconto) : ""}</div>
+      <div class="sub num">${brl(preco)} ${embalagem ? "por " + esc(embalagem) : "cada"}${desconto ? " · desc. " + brl(desconto) : ""}</div>
       <div class="num"><b>${brl(arredondar(preco * qtd) - (desconto || 0))}</b></div></button>
-      <div class="qtd"><button data-menos="${produto.id}" aria-label="Menos">−</button><span class="num">${qtd}</span>
-      <button data-mais="${produto.id}" aria-label="Mais">+</button></div></div>`;
+      <div class="qtd"><button data-menos="${chave}" aria-label="Menos">−</button><span class="num">${qtd}</span>
+      <button data-mais="${chave}" aria-label="Mais">+</button></div></div>`;
   }).join("") + "</div>") : '<p class="vazio">Busque ou leia o código para pôr produtos na venda.</p>';
   const { n, t } = totalCarrinho();
   $("vQtd").textContent = `${n} ${n === 1 ? "item" : "itens"}`;
@@ -1981,10 +2061,10 @@ function editarItem(item, depois) {
     <div class="pilha"><button class="botao" id="iOk">Aplicar</button><button class="botao sec" id="iTirar" style="color:var(--erro)">Tirar da venda</button></div>`, (f) => {
     f.querySelector("#iOk").onclick = () => {
       const q = numero(f.querySelector("#f_qtd").value), d = numero(f.querySelector("#f_desc").value);
-      if (q <= 0) carrinho.itens.delete(item.produto.id); else { item.qtd = q; item.desconto = Math.min(arredondar(d), arredondar(preco * q)); }
+      if (q <= 0) carrinho.itens.delete(chaveItem(item)); else { item.qtd = q; item.desconto = Math.min(arredondar(d), arredondar(preco * q)); }
       fecharFolha(); depois();
     };
-    f.querySelector("#iTirar").onclick = () => { carrinho.itens.delete(item.produto.id); fecharFolha(); depois(); };
+    f.querySelector("#iTirar").onclick = () => { carrinho.itens.delete(chaveItem(item)); fecharFolha(); depois(); };
   });
 }
 

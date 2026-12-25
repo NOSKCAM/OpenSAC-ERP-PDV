@@ -13,6 +13,8 @@ import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import urllib.error
 import urllib.request
 import zipfile
@@ -177,6 +179,7 @@ def mais_nova(a: str, b: str) -> bool:
 
 # ---------- buscar no GitHub (repositório privado; só o computador do servidor precisa) ----------
 GITHUB_API = "https://api.github.com"
+PUBLICADA = "https://raw.githubusercontent.com/NOSKCAM/OpenSAC-ERP-PDV/instaladores"
 
 
 def config_github(dados: Path | None = None) -> dict:
@@ -226,12 +229,8 @@ def _baixar(url: str, cabecalhos: dict, abrir=None) -> bytes:
         raise ErroAtualizacao(f"Sem acesso ao GitHub: {e}") from e
 
 
-def buscar_github(versao_atual: str | None = None, dados: Path | None = None, abrir=None) -> tuple[str, bytes] | None:
-    """Última versão publicada (release) no repositório: devolve (versão, arquivo) se for mais nova que a em uso.
-    A assinatura é conferida depois, ao aplicar: o GitHub só transporta."""
-    cfg = config_github(dados)
-    if not cfg.get("repo"):
-        raise ErroAtualizacao("GitHub não configurado neste computador.")
+def _publicada_no_repositorio(cfg: dict, abrir=None) -> tuple[str, str, dict]:
+    """Repositório configurado neste computador: (versão, endereço do arquivo, cabeçalhos)."""
     cab = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "OpenSAC"}
     if cfg.get("token"):
         cab["Authorization"] = f"Bearer {cfg['token']}"
@@ -240,10 +239,74 @@ def buscar_github(versao_atual: str | None = None, dados: Path | None = None, ab
     asset = next((a for a in rel.get("assets", []) if str(a.get("name", "")).endswith(EXTENSAO)), None)
     if not asset or not versao.replace(".", "").isdigit():
         raise ErroAtualizacao("A última versão publicada no GitHub não tem arquivo de atualização.")
-    if not mais_nova(versao, versao_atual or versao_em_uso()):
-        return None
-    return versao, _baixar(asset["url"], cab | {"Accept": "application/octet-stream"}, abrir)
+    return versao, asset["url"], cab | {"Accept": "application/octet-stream"}
 
 
-__all__ = ["ErroAtualizacao", "aplicar", "buscar_github", "config_github", "salvar_config_github", "chave_publica", "gerar_pacote", "ler_pacote", "mais_nova", "ultimo_pacote",
-           "versao_em_uso", "voltar"]
+def _publicada(abrir=None) -> tuple[str, str, str]:
+    """Página pública dos instaladores (não precisa de conta nem de token): (versão, nome do arquivo, sha256)."""
+    lista = _baixar(PUBLICADA + "/SHA256.txt", {"User-Agent": "OpenSAC"}, abrir).decode("utf-8", "replace")
+    achadas = []
+    for linha in lista.splitlines():
+        partes = linha.split()
+        if len(partes) == 2 and partes[1].startswith("OpenSAC-") and partes[1].endswith(EXTENSAO):
+            versao = partes[1][len("OpenSAC-"):-len(EXTENSAO)]
+            if versao.replace(".", "").isdigit():
+                achadas.append((versao, partes[1], partes[0].lower()))
+    if not achadas:
+        raise ErroAtualizacao("Não achei a versão publicada no GitHub.")
+    return max(achadas, key=lambda a: _numeros(a[0]))
+
+
+def versao_publicada(dados: Path | None = None, abrir=None) -> str:
+    """Só o número da última versão publicada (consulta pequena: dá para olhar várias vezes por dia)."""
+    cfg = config_github(dados)
+    if cfg.get("repo"):
+        try:
+            return _publicada_no_repositorio(cfg, abrir)[0]
+        except ErroAtualizacao:  # token vencido ou repositório trocado: a página pública continua valendo
+            pass
+    return _publicada(abrir)[0]
+
+
+def buscar_github(versao_atual: str | None = None, dados: Path | None = None, abrir=None) -> tuple[str, bytes] | None:
+    """Última versão publicada: devolve (versão, arquivo) se for mais nova que a em uso. Sai do repositório configurado neste
+    computador; sem ele, da página pública. A assinatura é conferida depois, ao aplicar: o GitHub só transporta."""
+    atual, cfg = versao_atual or versao_em_uso(), config_github(dados)
+    falha = None
+    if cfg.get("repo"):
+        try:
+            versao, url, cab = _publicada_no_repositorio(cfg, abrir)
+            return (versao, _baixar(url, cab, abrir)) if mais_nova(versao, atual) else None
+        except ErroAtualizacao as e:
+            falha = e
+    try:
+        versao, nome, soma = _publicada(abrir)
+        if not mais_nova(versao, atual):
+            return None
+        pacote = _baixar(f"{PUBLICADA}/{nome}", {"User-Agent": "OpenSAC"}, abrir)
+    except ErroAtualizacao as e:
+        raise (falha or e) from None
+    if hashlib.sha256(pacote).hexdigest() != soma:
+        raise ErroAtualizacao("O arquivo chegou incompleto. Tente de novo.")
+    return versao, pacote
+
+
+# ---------- trocar de versão sem reiniciar o computador ----------
+def versao_instalada(dados: Path | None = None) -> str:
+    """A que vale ao abrir de novo (a que está rodando é versao_em_uso)."""
+    atual = Path(dados or pasta_dados()) / "codigo" / "atual.txt"
+    versao = atual.read_text(encoding="utf-8").strip() if atual.exists() else ""
+    return versao if versao and mais_nova(versao, versao_base()) else versao_base()
+
+
+def abrir_de_novo(argumentos: list[str] | None = None, **ambiente: str) -> subprocess.Popen:
+    """Abre outra vez este mesmo programa, já com o código da versão instalada."""
+    pronto = getattr(sys, "frozen", False)
+    comando = [sys.executable, *(argumentos if argumentos is not None else sys.argv[1:] if pronto else sys.orig_argv[1:])]
+    env = {k: v for k, v in os.environ.items() if k not in ("OPENSAC_VERSAO", "OPENSAC_ABERTO_COM_CLIQUE", "OPENSAC_REINICIO")}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return subprocess.Popen(comando, close_fds=True, env=env | ambiente)
+
+
+__all__ = ["ErroAtualizacao", "abrir_de_novo", "aplicar", "buscar_github", "config_github", "salvar_config_github", "chave_publica", "gerar_pacote", "ler_pacote", "mais_nova", "ultimo_pacote",
+           "versao_em_uso", "versao_instalada", "versao_publicada", "voltar"]
