@@ -11,12 +11,14 @@ from opensac_terminal.cliente import ErroApi
 from opensac_terminal.solucionador import diagnosticar_conexao, recuperar_acesso_admin
 from opensac_terminal.telas.ajuda import abrir_ajuda
 from opensac_terminal.telas.base import COR, Grade, Janela
+from opensac_vault.backup import ErroBackup, conferir_opensac
 
 PASTA_ICONES_FIX = Path(__file__).resolve().parents[1] / "assets" / "icones" / "fix"
 
 
 class JanelaSolucionador(Janela):
     """Solucionador de problemas: conexão com o servidor + saúde do banco, com correção segura."""
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "solucionador"
 
     COR_STATUS = {"ok": "#16a34a", "aviso": "#d97706", "erro": "#dc2626"}
@@ -200,8 +202,9 @@ class JanelaSolucionador(Janela):
         if not login or not senha:
             return False
         try:
+            conferir_opensac(Path(banco))  # arquivo errado não ganha um administrador
             existia = recuperar_acesso_admin(banco, login, senha)
-        except (ErroNegocio, sqlite3.Error, OSError) as e:  # senha fraca, arquivo errado ou banco ilegível
+        except (ErroNegocio, ErroBackup, sqlite3.Error, OSError) as e:  # senha fraca, arquivo errado ou banco ilegível
             messagebox.showerror("Recuperar acesso", str(e))
             return False
         messagebox.showinfo("Recuperar acesso", ("Senha redefinida" if existia else "Administrador criado")

@@ -38,6 +38,7 @@ BLOCOS = {nome: blocos for nome, _m, blocos in PAGINAS_OPCOES if blocos}
 
 
 class JanelaConfigLocal(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "config_local"
 
     def __init__(self, app, pagina: str = "Geral"):

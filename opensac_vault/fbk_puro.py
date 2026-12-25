@@ -11,6 +11,7 @@ import re
 import sqlite3
 import struct
 import zipfile
+import zlib
 from datetime import date, datetime
 from pathlib import Path
 
@@ -442,9 +443,11 @@ def abrir(arquivo: str | Path, temporario: str | Path = ":memory:", progresso=la
                     return Banco(con, carregar(arq, dentro.file_size, con, progresso))
         with open(arquivo, "rb") as arq:
             return Banco(con, carregar(arq, Path(arquivo).stat().st_size, con, progresso))
-    except (struct.error, KeyError, IndexError, UnicodeDecodeError, zipfile.BadZipFile) as e:
+    except (struct.error, LookupError, ValueError, TypeError, ArithmeticError, MemoryError, zipfile.BadZipFile, zlib.error, EOFError, sqlite3.Error) as e:
+        if isinstance(e, ErroFirebird):
+            raise
         con.close()
-        raise ErroFirebird(f"não consegui ler este backup: {e!r}") from e
+        raise ErroFirebird(f"não consegui ler este backup: ele está estragado ou incompleto ({type(e).__name__})") from e
     except BaseException:
         con.close()
         raise

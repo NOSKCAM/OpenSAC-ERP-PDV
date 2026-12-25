@@ -26,12 +26,7 @@ class JanelaConsultaPrecos(Janela):
 
     def __init__(self, app, produtos: list[dict] | None = None):
         super().__init__(app, "Consultar preços", "760x460")
-        try:
-            self.produtos = produtos if produtos is not None else [p for p in app.api.produtos() if p.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror("Consultar preços", str(e))
-            self.after(0, self.destroy)
-            return
+        self.produtos = produtos if produtos is not None else [p for p in app.api.produtos() if p.get("ativo", 1)]
         topo = ttk.Frame(self)
         topo.pack(fill="x", padx=12, pady=(22, 6))
         topo.columnconfigure(1, weight=1)

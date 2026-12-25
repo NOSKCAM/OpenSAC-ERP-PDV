@@ -1,5 +1,6 @@
 """Cadastros (clientes, fornecedores, vendedores, produtos) com abas e navegação."""
 import tkinter as tk
+from datetime import date
 from tkinter import messagebox, simpledialog, ttk
 
 from opensac_core.configuracao import CAMPOS_MAIUSCULOS
@@ -63,9 +64,11 @@ def _data_banco(texto: str) -> str:
         return ""
     try:
         dia, mes, ano = (int(x) for x in texto.split("/"))
-        return f"{ano:04d}-{mes:02d}-{dia:02d}"
+        if ano < 1000:
+            raise ValueError
+        return date(ano, mes, dia).isoformat()
     except ValueError:
-        raise ValueError(f"data inválida: {texto} (use dd/mm/aaaa)") from None
+        raise ValueError(f"data inválida: {texto[:20]} (use dd/mm/aaaa)") from None
 
 
 def corresponde(valor, termo: str, operador: str) -> bool:

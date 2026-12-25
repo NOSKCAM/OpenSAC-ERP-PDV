@@ -9,6 +9,7 @@ from opensac_terminal.telas.base import COR, Janela
 
 class JanelaErro(Janela):
     """Mostra o que deu errado, onde e o código; permite copiar ou salvar o relatório."""
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "solucionador"
 
     def __init__(self, app, relatorio: dict):

@@ -82,6 +82,9 @@ class Calculadora:
         except ZeroDivisionError:
             self.limpar()
             self.erro = "Não dá para dividir por zero"
+        except ArithmeticError:  # número com mais casas do que a conta aguenta
+            self.limpar()
+            self.erro = "Número grande demais"
 
     def _tecla(self, t: str) -> None:
         if t.isdigit() and len(t) == 1:

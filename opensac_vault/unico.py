@@ -34,6 +34,8 @@ def guardar_modelo(banco, origem) -> Path:
     origem, destino = Path(origem), caminho_modelo(banco)
     if not origem.is_file():
         raise ErroBackup(f"arquivo não encontrado: {origem}")
+    if not banco or not Path(banco).is_file():
+        raise ErroBackup(f"o banco do OpenSAC não foi achado: {banco or '(vazio)'}. Confira o endereço primeiro")
     if origem.suffix.lower() == ".fdb":
         raise ErroBackup("escolha o backup do Tecnobyte (.bkp ou .fbk), não o banco aberto dele")
     if destino.exists() and destino.samefile(origem):

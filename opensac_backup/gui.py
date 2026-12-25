@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from opensac_backup import nucleo
 from opensac_terminal.telas.ajuda import abrir_ajuda
-from opensac_terminal.telas.base import aplicar_estilo, montar_grade, quadro
+from opensac_terminal.telas.base import aplicar_estilo, em_portugues, manter_janela_na_frente, montar_grade, quadro
 
 ARQ_PREFS = Path.home() / ".opensac_backup.json"
 
@@ -24,6 +24,7 @@ class JanelaBackup(tk.Tk):
         self.geometry("760x470")
         self.minsize(640, 420)
         aplicar_estilo(self)
+        manter_janela_na_frente(self)  # e os avisos do sistema saem em português
         self.var_operacao = tk.StringVar(value="backup")
         self.var_banco = tk.StringVar(value=banco)
         self.var_verificar = tk.BooleanVar(value=True)
@@ -41,6 +42,10 @@ class JanelaBackup(tk.Tk):
         self._ler_preferencias()
         self._montar_moldura()
         self.mostrar()
+
+    def report_callback_exception(self, tipo, erro, _tb):
+        """Erro que ninguém previu: avisa em vez de o botão simplesmente não fazer nada."""
+        messagebox.showerror("OpenSAC Backup", f"Não deu certo: {em_portugues(erro) or tipo.__name__}", parent=self)
 
     # ---------- o que fica lembrado (a senha nunca é gravada) ----------
     def _ler_preferencias(self):
@@ -109,8 +114,7 @@ class JanelaBackup(tk.Tk):
 
     def voltar(self):
         if self.passo:
-            self.passo -= 1
-            self.fluxo = self.fluxo[: self.passo + 1]
+            self.passo -= 1  # o caminho fica como estava: “Avançar” volta para o mesmo passo
             self.mostrar()
 
     def _proximos(self, nome: str) -> list[str]:
@@ -171,7 +175,10 @@ class JanelaBackup(tk.Tk):
     def _linha_modelo(self, c, estilo: str = "", texto: str = "Suave.TLabel"):
         """O arquivo único parte do backup do Tecnobyte que foi importado: mostra se já está guardado e deixa escolher."""
         linha = ttk.Frame(c, style=estilo + "TFrame")
-        tem = nucleo.caminho_modelo(self.var_banco.get() or "opensac.db").is_file()
+        try:
+            tem = nucleo.caminho_modelo(self.var_banco.get().strip() or "opensac.db").is_file()
+        except (OSError, ValueError):  # endereço impossível (comprido demais, com sinal proibido)
+            tem = False
         self.rotulo_modelo = ttk.Label(linha, style=texto, text="Backup do Tecnobyte que foi importado: "
                                        + ("já guardado." if tem else "falta escolher."))
         self.rotulo_modelo.pack(side="left")
@@ -572,7 +579,7 @@ class JanelaBackup(tk.Tk):
         try:
             v = nucleo.ler_automatico(self.var_banco.get())
         except Exception:  # banco ainda não escolhido ou não abre: deixa os campos como estão
-            self.rotulo_auto.config(text="Escolha o banco na aba Backup para ver as opções.")
+            self.rotulo_auto.config(text="Banco do OpenSAC não achado: clique em Início, “Fazer uma cópia de segurança”, e informe o endereço dele.")
             return
         self.var_auto.set(v["backup_automatico"] == "1")
         self.var_cripto.set(v["backup_criptografado"] == "1")

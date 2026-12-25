@@ -40,6 +40,11 @@ def _amostra(linhas, formato, limite=5):
     return itens[:limite] + ([f"... e mais {len(itens) - limite}"] if len(itens) > limite else [])
 
 
+# conta com data de recebimento foi baixada de propósito, mesmo valendo mais que o pago: cancelada, com desconto, ou recebida
+# em parte (o resto é outra conta). Só a marcada como quitada SEM baixa está errada; reabrir as outras cobraria o cliente de novo
+_SEM_BAIXA = "COALESCE(data_recebimento, '') = '' AND COALESCE(forma_recebimento, '') = ''"
+
+
 def _resultado(id_, titulo, linhas, formato, mensagem, sugestao="", status=ERRO, corrigivel=False):
     if not linhas:
         return Achado(id_, titulo, OK, "Tudo certo.")
@@ -129,9 +134,10 @@ def _inventario_aberto(con):
 
 def _vendas_total(con):
     linhas = con.execute(
-        f"SELECT v.id, v.total, COALESCE(SUM({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto), 0) + v.taxa soma FROM vendas v "
+        f"SELECT v.id, v.total, COALESCE(SUM({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto), 0) + v.taxa + v.frete + v.seguro + v.despesas soma FROM vendas v "
         "LEFT JOIN itens_venda i ON i.venda_id = v.id GROUP BY v.id "
-        "HAVING ABS(v.total - soma) > 0.01").fetchall()
+        # preço por caixa vira preço por unidade com 4 casas (50,00 ÷ 12 = 4,1667): em muita quantidade sobram uns centavos
+        "HAVING ABS(v.total - soma) > 0.01 + COALESCE(SUM(ABS(i.quantidade)), 0) * 0.00005").fetchall()
     return _resultado("venda_total", "Total da venda x itens", linhas,
                       lambda l: f"venda {l['id']}: total {l['total']:.2f}, itens somam {l['soma']:.2f}",
                       "venda(s) cujo total não bate com os itens.",
@@ -140,11 +146,16 @@ def _vendas_total(con):
 
 def _parcelas(con):
     linhas = con.execute(
-        "SELECT v.id, v.total, COALESCE(SUM(t.valor), 0) soma FROM vendas v "
-        "LEFT JOIN titulos t ON t.tipo = 'receber' AND t.origem_id = v.id "
-        "WHERE v.orcamento = 0 GROUP BY v.id HAVING soma > 0 AND ABS(v.total - soma) > 0.01").fetchall()
+        # a conta que sobrou de um recebimento em parte repete valor da primeira, a venda dividida só deve a parte fiada, e a
+        # devolução diminui a dívida: nada disso é erro
+        "SELECT v.id, COALESCE(d.fiado, v.total) deve, SUM(t.valor) soma FROM titulos t JOIN vendas v ON v.id = t.origem_id "
+        "LEFT JOIN (SELECT venda_id, SUM(CASE WHEN forma IN ('crediario', 'cheque', 'cheque_pre') THEN valor + taxa ELSE 0 END) fiado, "
+        "SUM(CASE WHEN forma IN ('cheque', 'cheque_pre') THEN valor + taxa ELSE 0 END) cheque FROM pagamentos_venda GROUP BY venda_id) d ON d.venda_id = v.id "
+        "WHERE t.tipo = 'receber' AND t.titulo_origem_id IS NULL AND v.orcamento = 0 AND v.estornada = 0 "
+        "AND v.id NOT IN (SELECT venda_id FROM devolucoes WHERE venda_id IS NOT NULL) "
+        "GROUP BY v.id HAVING ABS(deve - soma) > 0.015 AND ABS(deve - COALESCE(d.cheque, 0) - soma) > 0.015").fetchall()  # cheque pode não virar conta
     return _resultado("parcelas", "Parcelas x total da venda", linhas,
-                      lambda l: f"venda {l['id']}: total {l['total']:.2f}, parcelas somam {l['soma']:.2f}",
+                      lambda l: f"venda {l['id']}: a parcelar {l['deve']:.2f}, parcelas somam {l['soma']:.2f}",
                       "venda(s) com parcelas que não fecham o total.", "Confira o financeiro dessas vendas.")
 
 
@@ -165,7 +176,7 @@ def _vendas_vazias(con):
 
 def _titulos(con):
     linhas = con.execute("SELECT id, valor, pago, quitado FROM titulos WHERE pago < 0 OR pago > valor + 0.005 "
-                         "OR (quitado = 1 AND pago + 0.005 < valor) OR (quitado = 0 AND pago + 0.005 >= valor AND valor > 0)").fetchall()
+                         f"OR (quitado = 1 AND {_SEM_BAIXA} AND pago + 0.005 < valor) OR (quitado = 0 AND pago + 0.005 >= valor AND valor > 0)").fetchall()
     return _resultado("titulos", "Títulos com baixa inconsistente", linhas,
                       lambda l: f"título {l['id']}: valor {l['valor']:.2f}, pago {l['pago']:.2f}, quitado={l['quitado']}",
                       "título(s) com 'quitado' que não combina com o valor pago.",
@@ -293,7 +304,7 @@ def _fix_documentos(con):
 
 def _fix_titulos(con):
     cur = con.execute("UPDATE titulos SET quitado = CASE WHEN pago + 0.005 >= valor AND valor > 0 THEN 1 ELSE 0 END "
-                      "WHERE pago >= 0 AND pago <= valor + 0.005 AND quitado <> (pago + 0.005 >= valor AND valor > 0)")
+                      f"WHERE pago >= 0 AND pago <= valor + 0.005 AND quitado <> (pago + 0.005 >= valor AND valor > 0) AND valor > 0 AND (quitado = 0 OR {_SEM_BAIXA})")
     return f"{cur.rowcount} título(s) com 'quitado' acertado"
 
 

@@ -11,6 +11,7 @@ from opensac_vault.backup import (
     ErroBackup,
     banco_em_uso,
     conferir_banco,
+    conferir_opensac,
     fazer_backup,
     restaurar_backup,
     trocar_banco,
@@ -131,7 +132,7 @@ def restaurar(arquivo: str, banco: str, senha: str | None = None) -> str:
                 raise ErroBackup(str(e)) from e
         else:
             shutil.copy2(origem, preparado)
-        conferir_banco(preparado)
+        conferir_opensac(preparado)
         guardado = trocar_banco(preparado, destino)
     except (OSError, KeyError, zipfile.BadZipFile) as e:
         raise ErroBackup(f"não consegui restaurar, o banco atual foi mantido: {e}") from e
@@ -160,9 +161,18 @@ def _levar_modelo(copia: Path, banco: Path, unico: bool) -> None:
 CHAVES_AUTO = ("backup_automatico", "backup_hora", "backup_manter", "backup_pasta", "backup_criptografado", "backup_tecnobyte")
 
 
+def _abrir(banco: str):
+    """Abre o banco do OpenSAC. Endereço errado não cria banco vazio, e banco de outro programa não é mexido."""
+    from opensac_core import db
+    if not banco.strip() or not Path(banco).is_file():
+        raise ErroBackup(f"o banco do OpenSAC não foi achado: {banco or '(vazio)'}")
+    conferir_opensac(Path(banco), rapido=True)
+    return db.conectar(banco)
+
+
 def ler_automatico(banco: str) -> dict:
-    from opensac_core import backup, configuracao, db
-    con = db.conectar(banco)
+    from opensac_core import backup, configuracao
+    con = _abrir(banco)
     try:
         v = {k: configuracao.obter(con, k) for k in CHAVES_AUTO}
         v["pasta_completa"] = str(backup.pasta_backup(con, banco))
@@ -177,11 +187,11 @@ def ler_automatico(banco: str) -> dict:
 
 def salvar_automatico(banco: str, valores: dict) -> None:
     """Grava as opções do backup automático. Erros de regra (hora ruim, pasta relativa…) viram ErroBackup."""
-    from opensac_core import configuracao, db
+    from opensac_core import configuracao
     from opensac_core.servicos import ErroNegocio
     if valores.get("backup_tecnobyte") and not caminho_modelo(banco).is_file():
         raise ErroBackup("para o arquivo servir no Tecnobyte, escolha antes o backup do Tecnobyte que foi importado")
-    con = db.conectar(banco)
+    con = _abrir(banco)
     try:
         for k in CHAVES_AUTO:
             if k in valores:
@@ -193,9 +203,9 @@ def salvar_automatico(banco: str, valores: dict) -> None:
 
 
 def definir_senha(banco: str, senha: str) -> None:
-    from opensac_core import backup, db
+    from opensac_core import backup
     from opensac_core.servicos import ErroNegocio
-    con = db.conectar(banco)
+    con = _abrir(banco)
     try:
         backup.definir_senha(con, senha)
     except ErroNegocio as e:
@@ -228,9 +238,9 @@ def _marcar_feito(banco: str) -> None:
     """Cópia feita por aqui também conta para o aviso de "24 horas sem backup"."""
     import sqlite3
 
-    from opensac_core import configuracao, db
+    from opensac_core import configuracao
     try:
-        con = db.conectar(banco)
+        con = _abrir(banco)
         try:
             configuracao.definir_interna(con, "backup_ultimo", datetime.now().isoformat(timespec="seconds"))
         finally:

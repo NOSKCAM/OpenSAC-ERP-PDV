@@ -11,6 +11,7 @@ import io
 import re
 import unicodedata
 import zipfile
+import zlib
 from xml.etree import ElementTree
 
 from opensac_core.dinheiro import arredondar
@@ -91,13 +92,22 @@ def ler_nfe(dados: bytes) -> dict:
             "total_nota": _numero(_texto(_filho(_filho(inf, "total"), "ICMSTot"), "vNF")), "linhas": linhas}
 
 
+MAX_PLANILHA = 80_000_000  # tamanho aberto: um .xlsx pequeno pode esconder um arquivo gigante
+
+
 def _tabela_xlsx(dados: bytes) -> list[list[str]]:
-    """Primeira aba de um .xlsx, sem biblioteca de fora (o .xlsx é um zip com XML)."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(dados))
-    except zipfile.BadZipFile:
+        return _abrir_xlsx(dados)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ElementTree.ParseError):
         raise ErroNegocio("a planilha não abriu: salve como .xlsx ou .csv e tente de novo") from None
+
+
+def _abrir_xlsx(dados: bytes) -> list[list[str]]:
+    """Primeira aba de um .xlsx, sem biblioteca de fora (o .xlsx é um zip com XML)."""
+    z = zipfile.ZipFile(io.BytesIO(dados))
     nomes = z.namelist()
+    if sum(i.file_size for i in z.infolist()) > MAX_PLANILHA:
+        raise ErroNegocio("a planilha é grande demais: deixe só a lista de produtos e tente de novo")
     comuns = []
     if "xl/sharedStrings.xml" in nomes:
         for si in ElementTree.fromstring(z.read("xl/sharedStrings.xml")):
@@ -116,14 +126,15 @@ def _tabela_xlsx(dados: bytes) -> list[list[str]]:
             texto = v.text if v is not None and v.text is not None else "".join(t.text or "" for t in c.iter() if _tag(t) == "t")
             if c.get("t") == "s" and texto.isdigit() and int(texto) < len(comuns):
                 texto = comuns[int(texto)]
-            celulas[col - 1 if col else len(celulas)] = texto.strip()
+            if col <= 200:  # a lista usa poucas colunas; uma célula perdida lá no fim não pode encher a memória
+                celulas[col - 1 if col else len(celulas)] = texto.strip()
         if celulas:
             linhas.append([celulas.get(i, "") for i in range(max(celulas) + 1)])
     return linhas
 
 
 def _tabela_texto(dados: bytes) -> list[list[str]]:
-    for cod in ("utf-8-sig", "cp1252", "latin-1"):
+    for cod in (("utf-16",) if dados[:2] in (b"\xff\xfe", b"\xfe\xff") else ()) + ("utf-8-sig", "cp1252", "latin-1"):  # utf-16: “Texto Unicode” do Excel
         try:
             texto = dados.decode(cod)
             break
@@ -131,7 +142,10 @@ def _tabela_texto(dados: bytes) -> list[list[str]]:
             continue
     amostra = texto[:2000]
     sep = max(";\t,|", key=amostra.count) if any(s in amostra for s in ";\t,|") else ";"
-    return [[c.strip() for c in linha] for linha in csv.reader(io.StringIO(texto), delimiter=sep) if any(c.strip() for c in linha)]
+    try:
+        return [[c.strip() for c in linha[:200]] for linha in csv.reader(io.StringIO(texto, newline=""), delimiter=sep) if any(c.strip() for c in linha)]
+    except csv.Error:
+        raise ErroNegocio("não consegui ler este arquivo: use o XML da nota, ou uma planilha .xlsx ou .csv") from None
 
 
 # palavras de cabeçalho que indicam cada coluna
@@ -253,6 +267,8 @@ def ler_arquivo(nome: str, dados: bytes) -> dict:
         r = ler_tabela(_tabela_xlsx(dados))
     elif nome.endswith(".xls"):
         raise ErroNegocio("planilha .xls antiga: abra no Excel e salve como .xlsx ou .csv")
+    elif b"\0" in dados[:4000] and dados[:2] not in (b"\xff\xfe", b"\xfe\xff"):  # programa, foto, PDF, backup…
+        raise ErroNegocio("este arquivo não é uma lista: use o XML da nota, ou uma planilha .xlsx ou .csv")
     else:
         r = ler_tabela(_tabela_texto(dados))
     if len(r["linhas"]) > MAX_LINHAS:

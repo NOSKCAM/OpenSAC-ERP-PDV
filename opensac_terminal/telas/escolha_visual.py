@@ -15,6 +15,7 @@ def falta_responder() -> bool:
 
 
 class JanelaEscolhaVisual(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "config_local"
 
     def __init__(self, app, ao_fechar=None):

@@ -10,6 +10,8 @@ from pathlib import Path
 from tkinter import commondialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
 
+from opensac_terminal.cliente import ErroApi
+
 
 def _cancelar_temporizadores_ao_fechar() -> None:
     """Janela fechada cancela os próprios `after`. Sem isto o Tk ainda os dispara, e o nome da função apagada pode já ser
@@ -360,7 +362,14 @@ def brl(valor) -> str:
 
 
 def para_numero(texto: str) -> float:
-    return float(str(texto).replace(".", "").replace(",", ".")) if "," in str(texto) else float(texto or 0)
+    limpo = str(texto or 0).strip() or "0"
+    try:
+        valor = float(limpo.replace(".", "").replace(",", ".") if "," in limpo else limpo)
+    except ValueError:
+        valor = float("nan")
+    if not -1e12 < valor < 1e12:  # também recusa “nan” e “inf”, que o Python aceita como número
+        raise ValueError(f"isto não é um número: {limpo[:30]}")
+    return valor
 
 
 def escolher_fonte(raiz) -> str:
@@ -642,7 +651,7 @@ class Grade(ttk.Treeview):
         if self._filtro and self.ordenavel:  # a tela recarregou: o filtro personalizado continua valendo
             from opensac_terminal.telas.ferramentas_lista import filtrar
             filtrar(self, *self._filtro)
-        if getattr(self, "_ordem_guardada", None) and self.ordenavel and self.get_children("") \
+        if getattr(self, "_ordem_guardada", None) and self._ordem_guardada[0] in self._colunas() and self.ordenavel and self.get_children("") \
                 and ler_config().get("ordenar_cabecalho", False):
             if self.get_children("") != getattr(self, "_ordem_pronta", None):  # só quando a lista mudou
                 self.ordenar_por(*self._ordem_guardada)
@@ -1200,7 +1209,25 @@ def centralizar_dialogo(evento):
 _CTRL_LETRA = re.compile(r"<Control-([a-z])>")
 
 
-class Janela(tk.Toplevel):
+class _Montagem(type):
+    """A tela só fica se montou inteira: com o servidor fora do ar, a janela pela metade some e o aviso aparece (ver App.aviso_simples)."""
+    def __call__(cls, *args, **kw):
+        janela = cls.__new__(cls)
+        api = getattr(args[0], "api", None) if args else None
+        antes = getattr(api, "quedas", 0)
+        try:
+            janela.__init__(*args, **kw)
+            if getattr(api, "quedas", 0) > antes and not cls.ABRE_SEM_SERVIDOR:
+                raise ErroApi("não foi possível abrir esta tela agora: o servidor não respondeu. Tente de novo quando ele voltar")
+        except Exception:
+            with contextlib.suppress(Exception):
+                janela.destroy()
+            raise
+        return janela
+
+
+class Janela(tk.Toplevel, metaclass=_Montagem):
+    ABRE_SEM_SERVIDOR = False  # as que servem justamente para quando ele não responde trocam para True
     ATALHOS_TELA: list[tuple[str, str]] = []  # (tecla, o que faz) mostrado no ⌨ F1 de cada tela
     AJUDA = "geral"  # tópico da Central de ajuda aberto pelo ❓ desta tela (toda tela nova precisa ter o seu)
 
@@ -1343,13 +1370,13 @@ class Janela(tk.Toplevel):
 
     def mostrar_atalhos(self):
         """Quadro pequeno e translúcido com as teclas desta tela; some ao clicar, Esc ou depois de alguns segundos."""
-        if getattr(self, "_popup", None) is not None and self._popup.winfo_exists():
-            self._popup.destroy()
+        if getattr(self, "_quadro_teclas", None) is not None and self._quadro_teclas.winfo_exists():
+            self._quadro_teclas.destroy()
             return
         lista = list(self.ATALHOS_TELA) + [("F1", "Mostrar/ocultar esta lista"), ("F12", "Calculadora")]
         if not any(t.replace(" ", "").lower() == "ctrl+l" for t, _d in lista):
             lista.append(("Ctrl + L", "Localizar"))
-        p = self._popup = tk.Toplevel(self)
+        p = self._quadro_teclas = tk.Toplevel(self)
         p.overrideredirect(True)
         emoldurar(p)
         try:
@@ -1456,6 +1483,44 @@ _mostrar_original = commondialog.Dialog.show
 _caixinha_original = simpledialog.Dialog.__init__
 
 
+_DO_PYTHON = (  # mensagens que o próprio Python dá, em inglês, para valor digitado errado
+    (re.compile(r"Invalid isoformat string: ['\"]?([^'\"]*)['\"]?"), "data inválida: {} (use DD/MM/AAAA)"),
+    (re.compile(r"time data ['\"]?(.*?)['\"]? does not match format \S+( \S+)?"), "data ou hora inválida: {}"),
+    (re.compile(r"could not convert string to float: ['\"]?([^'\"]*)['\"]?"), "isto não é um número: {}"),
+    (re.compile(r"invalid literal for int\(\) with base 10: ['\"]?([^'\"]*)['\"]?"), "isto não é um número inteiro: {}"),
+    (re.compile(r"(?:month|day|hour|minute|second|year) (?:must be in|is out of range)[^\n]*|day of month[^\n]*"), "esta data não existe"),
+    (re.compile(r"not enough values to unpack[^\n]*|list index out of range"), "confira o que foi digitado"),
+    (re.compile(r"['\"]?[\w-]+['\"]? codec can't (?:decode|encode)[^\n]*"), "o arquivo não é deste tipo ou está estragado"),
+    (re.compile(r"Expecting (?:value|property name|',' delimiter|':' delimiter)[^\n]*|(?:Extra data|Unterminated string)[^\n]*"), "o arquivo não é deste tipo ou está estragado"),
+)
+_DO_SISTEMA = re.compile(r"\[(?:Errno|WinError) (-?\d+)\] ([^\n:]*)(?:: (['\"])(.*?)\3(?: -> (['\"]).*?\5)?)?")
+_MOTIVOS = {  # número do erro (Linux e Windows) → explicação
+    **dict.fromkeys((2, 3, 20), "o arquivo ou a pasta não existe"),
+    **dict.fromkeys((5, 13, 32, 33), "sem permissão, ou está aberto em outro programa"),
+    **dict.fromkeys((28, 112), "o disco está cheio"), **dict.fromkeys((36, 206), "o nome é comprido demais"),
+    **dict.fromkeys((22, 123), "o nome do arquivo ou da pasta não é aceito"), **dict.fromkeys((17, 183), "já existe"),
+    **dict.fromkeys((-2, -3, -5, 11001, 11004), "não achei este endereço: confira se está escrito certo e se há internet"),
+    **dict.fromkeys((111, 1225, 10061), "o outro lado recusou a ligação: confira o endereço e a porta"),
+    **dict.fromkeys((110, 10060), "demorou demais para responder"), **dict.fromkeys((101, 113, 10051, 10065), "sem rede"),
+    21: "isto é uma pasta, não um arquivo"}
+
+
+def _motivo_do_sistema(m) -> str:
+    motivo = _MOTIVOS.get(int(m[1]), f"o sistema não deixou (erro {m[1]})")
+    return motivo + (f": {m[4]}" if m[4] else "")
+
+
+_SEM_FIM = re.compile(r"(\S{80})\S{40,}")  # texto enorme sem espaço (código colado no campo errado) fazia o aviso passar da tela
+
+
+def em_portugues(texto) -> str:
+    """Troca a mensagem em inglês do Python pela explicação em português; o resto do texto fica como está."""
+    texto = _DO_SISTEMA.sub(_motivo_do_sistema, str(texto))
+    for padrao, nosso in _DO_PYTHON:
+        texto = padrao.sub(lambda m, n=nosso: n.format((m[1] or "(vazio)")[:40] if m.re.groups else ""), texto)
+    return _SEM_FIM.sub(r"\1…", texto)
+
+
 def janela_ativa(raiz, menos=None):
     """A janela em que a pessoa está mexendo: a usada por último que ainda está aberta (o menu inicial é a raiz)."""
     for jan in reversed(getattr(raiz, "_janelas_usadas", [])):
@@ -1491,6 +1556,8 @@ def manter_janela_na_frente(raiz) -> None:
 
     def mostrar(self, **opcoes):  # messagebox, filedialog e colorchooser passam todos por aqui
         self.options.update(opcoes)
+        if self.options.get("message"):
+            self.options["message"] = em_portugues(self.options["message"])
         dono = _dono(self.options.get("parent"))
         if dono is not None:
             self.options["parent"] = self.master = dono

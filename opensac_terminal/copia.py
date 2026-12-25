@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 from opensac_core import copia_terminal as ct
-from opensac_terminal.cliente import ClienteApi, ErroApi
+from opensac_terminal.cliente import ClienteApi, ErroApi, sem_servidor
 
 OLHAR_A_CADA = 20  # segundos: o servidor voltou? já é hora de atualizar?
 GUARDAR_ENTRADAS = 200
@@ -201,7 +201,7 @@ class CopiaLocal:
                     self._cancelada()
                 raise ErroApi(_mensagem(e)) from None
             except OSError as e:
-                raise ErroApi(f"não foi possível falar com o servidor: {getattr(e, 'reason', e)}") from None
+                raise ErroApi(sem_servidor(e)) from None
             agora = datetime.now().isoformat(timespec="seconds")
             with r:
                 if r.headers.get("Content-Type", "").startswith("application/json"):
@@ -372,7 +372,7 @@ class CopiaLocal:
             self._marcar(o["id"], situacao="recusada", motivo=_mensagem(e))
             return None
         except (OSError, ValueError) as e:
-            raise ErroApi(f"não foi possível falar com o servidor: {getattr(e, 'reason', e)}") from None
+            raise ErroApi(sem_servidor(e)) from None
         self._gravar("fila.json", [x for x in self.fila() if x["id"] != o["id"]])
         entrou = {"resumo": o["resumo"], "quando": o["quando"], "login": o["login"], "vendas": resposta.get("vendas") or [], "avisos": resposta.get("avisos") or []}
         self._gravar("entraram.json", [entrou, *self._ler("entraram.json", [])][:GUARDAR_ENTRADAS])

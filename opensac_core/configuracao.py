@@ -217,6 +217,8 @@ def conferir_cadastro(con, tipo: str, dados: dict) -> None:
     for campo in CAMPOS_MAIUSCULOS[tipo]:
         if campo in dados:
             dados[campo] = maiusculo(con, dados[campo])
+    if tipo == "pessoa" and dados.get("uf"):
+        dados["uf"] = conferir_uf(dados["uf"])
     if obter(con, "textos_limite_original") != "1":
         return
     for campo, limite in LIMITES_CADASTRO[tipo].items():
@@ -225,6 +227,20 @@ def conferir_cadastro(con, tipo: str, dados: dict) -> None:
             raise ErroNegocio(f"o campo {NOMES_CAMPO.get(campo, campo.replace('_', ' '))} pode ter no máximo {limite} letras, "
                               f"como no original (tem {len(valor.strip())}). Para não ter limite, desmarque “Limitar textos ao "
                               "tamanho do original” em Configurações gerais > Geral.")
+
+
+def conferir_uf(uf) -> str:
+    """Sigla do estado. Aceita o nome ("Pernambuco" vira PE); outra coisa é recusada (no Tecnobyte a cidade sumia junto)."""
+    from opensac_core.codigos import UFS
+    from opensac_core.importar_compra import _sem_acento as sem_acento
+    from opensac_core.servicos import ErroNegocio
+    texto = sem_acento(str(uf)).strip().upper()
+    for sigla, nome, _codigo in UFS:
+        if texto in (sigla, sem_acento(nome).upper()):
+            return sigla
+    if texto == "EX":  # exterior
+        return texto
+    raise ErroNegocio(f"o estado (UF) “{str(uf).strip()[:20]}” não existe: use a sigla, como PE ou SP")
 
 
 def limite_texto(con, campo: str) -> int | None:

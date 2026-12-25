@@ -238,9 +238,13 @@ class JanelaUsuarios(Janela):
         return True
 
     def novo(self):
+        if not self.dados["papeis"]:  # a lista não veio (servidor fora do ar)
+            self.carregar()
+            if not self.dados["papeis"]:
+                return
         self.novo_ativo, self.atual = True, None
         self.grade.selection_remove(*self.grade.selection())
-        self.var_papel.set(next(p["nome"] for p in self.dados["papeis"] if p["papel"] == "vendedor"))
+        self.var_papel.set(next((p["nome"] for p in self.dados["papeis"] if p["papel"] == "vendedor"), ""))
         self._mostrar()
         self.entrada_login.focus_set()
         self._campo_senha(True)

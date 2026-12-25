@@ -4,6 +4,7 @@ O código (ex.: OSE-3F9A21) é o mesmo sempre que o mesmo erro acontece no mesmo
 para facilitar procurar a solução. Cada erro também vai para um arquivo de registro local.
 Sem tkinter aqui: a janela fica em telas/erro.py.
 """
+import errno
 import hashlib
 import platform
 import sys
@@ -13,6 +14,21 @@ from pathlib import Path
 
 ARQ_REGISTRO = Path.home() / ".opensac_erros.log"
 VERSAO = "OpenSAC Terminal 0.1"
+
+
+def do_arquivo(e: OSError) -> str:
+    """Erro de arquivo ou pasta em português."""
+    if isinstance(e, FileNotFoundError):
+        motivo = "o arquivo ou a pasta não existe"
+    elif isinstance(e, PermissionError):
+        motivo = "ele está aberto em outro programa ou você não tem permissão nesta pasta"
+    elif isinstance(e, IsADirectoryError):
+        motivo = "isto é uma pasta, não um arquivo"
+    elif e.errno == errno.ENOSPC:
+        motivo = "o disco está cheio"
+    else:
+        motivo = "o Windows não deixou abrir ou gravar"
+    return f"Não deu para usar o arquivo {e.filename}: {motivo}."
 
 
 def _ponto_do_erro(tb) -> traceback.FrameSummary | None:

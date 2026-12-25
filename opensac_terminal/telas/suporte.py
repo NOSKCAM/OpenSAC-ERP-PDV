@@ -9,6 +9,7 @@ from opensac_terminal.telas.base import Grade, Janela
 
 
 class JanelaSuporte(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "suporte"
 
     def __init__(self, app):

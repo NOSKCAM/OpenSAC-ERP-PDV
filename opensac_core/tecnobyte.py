@@ -70,7 +70,8 @@ def caiu(e: BaseException) -> bool:
     texto = str(e).lower()
     return isinstance(e, (ConnectionError, TimeoutError)) or any(t in texto for t in (
         "connection lost", "connection shutdown", "error reading data", "error writing data", "unable to complete network", "connection refused",
-        "can not recv", "cannot recv", "timed out", "unreachable", "broken pipe", "bad file descriptor"))
+        "can not recv", "cannot recv", "timed out", "unreachable", "broken pipe", "bad file descriptor",
+        "_op_response:op_code"))  # cortada no meio de uma leitura: a resposta que vem em seguida é o resto da anterior
 
 
 # ---------- ligação ----------

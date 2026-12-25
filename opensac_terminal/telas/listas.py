@@ -18,13 +18,8 @@ class JanelaListas(Janela):
     def __init__(self, app):
         super().__init__(app, "Listas de pedido", "1180x680")
         self.minsize(980, 600)
-        try:
-            self.produtos = app.api.produtos()
-            self.fornecedores = app.api.fornecedores()
-        except ErroApi as e:
-            messagebox.showerror("Listas", str(e))
-            self.after(0, self.destroy)
-            return
+        self.produtos = app.api.produtos()
+        self.fornecedores = app.api.fornecedores()
         unidades = getattr(app, "prefs", {}).get("lista_unidades") or UNIDADES_PADRAO
         self.unidades = [u for u in unidades.split(",") if u]
         self.lista_id: int | None = None
@@ -155,11 +150,14 @@ class JanelaListas(Janela):
             atual = str(self.lista_id)  # a lista aberta continua marcada
             self.arvore_listas.selection_set(atual) if self.lista_id else self.arvore_listas.selection_remove(*sel)
             return
-        if self.arvore_listas.exists(sel[0]):  # salvar recarrega a lista da esquerda e muda a marcação
+        if self.arvore_listas.exists(sel[0]) and self.arvore_listas.selection() != sel[:1]:  # salvar recarrega a lista da esquerda e muda a marcação
             self.arvore_listas.selection_set(sel[0])
         try:
             lista = self.app.api.lista(int(sel[0]))
         except ErroApi as e:
+            # volta a marcação para a que está aberta: deixar marcada a que não abriu chamava esta função de novo, e o aviso não acabava mais
+            atual = str(self.lista_id or "")
+            self.arvore_listas.selection_set(atual) if atual and self.arvore_listas.exists(atual) else self.arvore_listas.selection_remove(*sel)
             messagebox.showerror("Listas", str(e), parent=self)
             return
         self.lista_id, self.itens = lista["id"], lista["itens"]

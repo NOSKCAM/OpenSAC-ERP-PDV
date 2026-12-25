@@ -75,13 +75,8 @@ class JanelaCompra(RascunhoVenda, Janela):
         self.itens: list[dict] = []  # produto, quantidade, preco, embalagem, conversao, desconto, ipi, st, icms
         self.chave = uuid.uuid4().hex
         self.minsize(960, 640)
-        try:
-            self.fornecedores = [f for f in app.api.fornecedores() if f.get("ativo", 1)]
-            self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror("Compra", str(e))
-            self.after(0, self.destroy)
-            return
+        self.fornecedores = [f for f in app.api.fornecedores() if f.get("ativo", 1)]
+        self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
         self._cabecalho()

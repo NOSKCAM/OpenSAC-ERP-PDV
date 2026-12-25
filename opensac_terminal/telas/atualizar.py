@@ -14,6 +14,7 @@ from opensac_terminal.telas.base import Janela, quadro
 
 
 class JanelaAtualizar(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "atualizar"
 
     def __init__(self, app):

@@ -51,6 +51,18 @@ def salvar_cobranca(con, dados: dict, cobranca_id: int | None = None) -> int:
     if banco not in NOMES:
         raise ErroNegocio("banco não aceito para boleto. Aceitos: " + ", ".join(f"{k} {v}" for k, v in NOMES.items()))
     d["banco"] = banco
+    for k in d.keys() & {"registrada", "ativo"}:
+        d[k] = int(d[k] not in (None, "", 0, "0", False))
+    for k, nome in (("juro_mensal", "juro ao mês"), ("multa", "multa")):
+        if k in d:
+            try:
+                d[k] = float(d[k] or 0)
+            except (TypeError, ValueError):
+                raise ErroNegocio(f"{nome}: informe um número") from None
+            if not 0 <= d[k] <= 100:
+                raise ErroNegocio(f"{nome}: entre 0 e 100%")
+    if "proximo_numero" in d:
+        d["proximo_numero"] = int(d["proximo_numero"] or 1)
     if int(d.get("proximo_numero") or 1) < 1:
         raise ErroNegocio("o próximo número do boleto precisa ser 1 ou mais")
     minimo, maximo = int(d.get("numero_minimo") or 1), int(d.get("numero_maximo") or 0)

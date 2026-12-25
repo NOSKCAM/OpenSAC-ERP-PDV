@@ -79,6 +79,8 @@ def receber_titulo(con, titulo_id: int, valor_recebido: float, data=None, descon
                                      (titulo_id,)).fetchone():
         raise ErroNegocio("esta conta tem boleto em aberto: cancele o boleto antes. Se ele já foi pago, receba em Financeiro > Boletos")
     c = calcular(con, titulo_id, data, desconto, juro_mensal)
+    if c["total"] < 0:
+        raise ErroNegocio(f"o desconto ({desconto:.2f}) não pode ser maior que a conta ({c['total'] + desconto:.2f})")
     total, hoje = c["total"], _dia(data).isoformat()
     valor_recebido = round(valor_recebido, 2)
     a_mais = round(valor_recebido - total, 2)
@@ -159,6 +161,12 @@ def parcelamento_manual(con, tipo: str, parte_id, valor_total: float, parcelas: 
     """Divide em até 200 parcelas: 1ª vence em `prazo_primeira` dias, as demais a cada `intervalo` dias."""
     if tipo not in ("receber", "pagar"):
         raise ErroNegocio("tipo deve ser receber ou pagar")
+    tabela, quem = ("clientes", "o cliente") if tipo == "receber" else ("fornecedores", "o fornecedor")
+    parte = str(parte_id if parte_id is not None else "").strip()
+    if not parte.isdigit() or con.execute(f"SELECT 1 FROM {tabela} WHERE id = ?", (int(parte),)).fetchone() is None:
+        raise ErroNegocio(f"{quem} precisa estar cadastrado")
+    if not 0 <= juro_mensal <= 100:
+        raise ErroNegocio("juro mensal deve ficar entre 0 e 100")
     if not 1 <= parcelas <= MAX_PARCELAS:
         raise ErroNegocio(f"número de parcelas deve ficar entre 1 e {MAX_PARCELAS}")
     if valor_total <= 0:
@@ -185,7 +193,7 @@ def parcelamento_manual(con, tipo: str, parte_id, valor_total: float, parcelas: 
         ids.append(con.execute(
             "INSERT INTO titulos (tipo, origem_id, parte, parcela, valor, vencimento, documento, emissao, juro_mensal) "
             "VALUES (?,?,?,?,?,?,?,?,?)",
-            (tipo, origem_id, str(parte_id), n, v, venc.isoformat(), doc, base.isoformat(), juro_mensal)).lastrowid)
+            (tipo, origem_id, parte, n, v, venc.isoformat(), doc, base.isoformat(), juro_mensal)).lastrowid)
     con.commit()
     return ids
 

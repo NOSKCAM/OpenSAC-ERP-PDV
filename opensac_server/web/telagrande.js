@@ -124,7 +124,7 @@ function aplicarTelaGrande() {
 function aoTrocarTela() {
   aplicarTelaGrande();
   const busca = $("conteudo").querySelector(".busca input");
-  if (emTabela() && busca) busca.focus({ preventScroll: true });
+  if (emTabela() && busca && !document.activeElement?.closest(".menu-pc")) busca.focus({ preventScroll: true });
 }
 (() => {
   const menu = document.createElement("nav"), faixa = document.createElement("nav");

@@ -1220,17 +1220,12 @@ class JanelaVenda(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         for tecla, fn in (("<Control-Home>", lambda: self.navegar("primeira")), ("<Control-End>", lambda: self.navegar("ultima")),
                           ("<Control-Delete>", self.excluir), ("<Control-BackSpace>", self.cancelar_edicao)):
             self.bind(tecla, lambda e, f=fn: None if isinstance(e.widget, (tk.Entry, ttk.Entry, tk.Text)) else (f(), "break")[1])
+        self.clientes = [c for c in app.api.clientes() if c.get("ativo", 1)]
+        self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
         try:
-            self.clientes = [c for c in app.api.clientes() if c.get("ativo", 1)]
-            self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
-            try:
-                self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
-            except ErroApi:
-                self.vendedores = []
-        except ErroApi as e:
-            messagebox.showerror("Venda", str(e))
-            self.after(0, self.destroy)
-            return
+            self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
+        except ErroApi:
+            self.vendedores = []
         self.ligar_atualizacao()
         self.ligar_rascunho("orcamento" if orcamento else "vendas")
 

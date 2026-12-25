@@ -159,7 +159,8 @@ class JanelaRamo(Janela):
 
     def __init__(self, app):
         super().__init__(app, "Ramo da loja", "900x600")
-        self.dados: dict = {}
+        # sem permissão a leitura é recusada e a tela fica vazia: os botões continuam respondendo (o servidor explica o que falta)
+        self.dados, self.abertos = {"ramo": "", "nome": "", "ramos": [], "campos": [], "pedidos": [], "unidades": []}, []
         self.barra([("＋ Novo campo", self.novo, "nova"), ("✎ Alterar", self.alterar, "alterar"), ("🗑 Excluir", self.excluir, "excluir"), None,
                     ("Novo grupo de produtos…", self.novo_grupo, "nova"), ("Nova unidade…", self.nova_unidade, "nova"), None, ("⟳ Atualizar", self.carregar, "atualizar")])
         q, c = quadro(self, None)
@@ -217,6 +218,8 @@ class JanelaRamo(Janela):
 
     def escolher(self) -> bool:
         n = self.cb.current()
+        if n < 0:
+            return False
         if n == 0:
             return (not self.dados["ramo"] or messagebox.askyesno("Ramo da loja", "Ficar sem ramo? Os campos dele somem das telas. O que já foi preenchido "
                     "continua guardado.", parent=self)) and self._fazer(self.app.api.ramo_escolher, {"ramo": ""})

@@ -46,13 +46,8 @@ class JanelaImportarCompra(Janela):
         self.ao_gravar = ao_gravar
         self.r: dict | None = None
         self.itens: list[dict] = []
-        try:
-            self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
-            self.fornecedores = [f for f in app.api.fornecedores() if f.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror("Importar", str(e))
-            self.after(0, self.destroy)
-            return
+        self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
+        self.fornecedores = [f for f in app.api.fornecedores() if f.get("ativo", 1)]
         self.por_id = {p["id"]: p for p in self.produtos}
         self.barra([("📂 Abrir arquivo…", self.abrir, "abrir"), ("📋 Colar texto da lista…", self.colar, "colar")])
         self._cabecalho()

@@ -14,7 +14,7 @@ from opensac_core import etiquetas as E
 from opensac_core import layout_documentos as LD
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.ajuda import abrir_ajuda
-from opensac_terminal.telas.base import COR, Janela, Rolavel, imprimir_arquivo, quadro
+from opensac_terminal.telas.base import COR, Janela, Rolavel, imprimir_arquivo, para_numero, quadro
 
 AMOSTRA = {"descricao": "Caderno 96 folhas", "codigo": "Cód. 1234", "preco": "R$ 12,50 / UN", "unidade": "UN",
            "codigo_barras": "7891000100103", "nome": "Maria da Silva", "endereco": "Rua das Flores 120",
@@ -369,7 +369,7 @@ class JanelaEditorEtiqueta(Janela):
         try:
             for chave in ("x", "y", "w", "h", "corpo"):
                 if self.vars[chave].get().strip():
-                    item[chave] = float(self.vars[chave].get().replace(",", "."))
+                    item[chave] = max(-2000.0, min(2000.0, para_numero(self.vars[chave].get())))  # em milímetros: além disso é digitação errada
         except ValueError:
             return
         item["negrito"] = self.var_neg.get()

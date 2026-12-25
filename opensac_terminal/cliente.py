@@ -1,5 +1,6 @@
 """Cliente da API do OpenSAC-Server (sem dependências de interface)."""
 import json
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,8 +12,23 @@ class ErroApi(Exception):
         self.sugestao = sugestao  # ex.: próximo código livre quando o digitado já existe
 
 
+def sem_servidor(e: Exception) -> str:
+    """O motivo em português: “[Errno 111] Connection refused” não ajuda ninguém."""
+    motivo = getattr(e, "reason", e)
+    if isinstance(motivo, TimeoutError) or "timed out" in str(motivo):
+        dica = "ele demorou demais para responder. Confira a rede e tente de novo"
+    elif isinstance(motivo, ConnectionRefusedError):
+        dica = "o OpenSAC Servidor não está aberto no computador dele"
+    elif isinstance(motivo, socket.gaierror):
+        dica = "não achei esse endereço na rede. Confira o nome ou o IP do servidor"
+    else:
+        dica = "confira se o computador do servidor está ligado e se a rede está funcionando"
+    return f"não foi possível falar com o servidor: {dica}"
+
+
 class ClienteApi:
     def __init__(self, base_url: str, timeout: float = 10.0):
+        self.quedas = 0  # quantas vezes o servidor não respondeu: uma tela que abriu no meio disso não fica (telas/base.py)
         self.base_url = base_url.rstrip("/")
         if not self.base_url.lower().startswith(("http://", "https://")):
             raise ErroApi("endereço do servidor deve começar com http:// ou https://")
@@ -48,6 +64,7 @@ class ClienteApi:
                 msg = f"erro {e.code}"
             if e.code == 401 and self.token:
                 self.token = None
+                self.quedas += 1
                 msg = "sessão expirada, entre de novo"
             if e.code == 403 and "permiss" in msg and self.pedir_autorizacao and caminho != "/api/login":
                 quem = self.pedir_autorizacao(msg)  # outro usuário libera só esta operação
@@ -57,7 +74,8 @@ class ClienteApi:
                     return self._chamar(caminho, metodo, corpo, cab, espera)
             raise ErroApi(msg, sugestao) from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise ErroApi(f"não foi possível falar com o servidor: {getattr(e, 'reason', e)}") from None
+            self.quedas += 1
+            raise ErroApi(sem_servidor(e)) from None
 
     def entrar(self, login: str, senha: str) -> None:
         self.token = self._chamar("/api/login", "POST", {"login": login, "senha": senha})["token"]
@@ -415,7 +433,8 @@ class ClienteApi:
                 msg = ""
             raise ErroApi(msg or f"não foi possível gerar o teste (erro {e.code})") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise ErroApi(f"não foi possível falar com o servidor: {getattr(e, 'reason', e)}") from None
+            self.quedas += 1
+            raise ErroApi(sem_servidor(e)) from None
 
     def proximo_numero_venda(self) -> int:
         return int(self._chamar("/api/vendas/proximo")["numero"])
@@ -433,7 +452,8 @@ class ClienteApi:
         except urllib.error.HTTPError as e:
             raise ErroApi(f"não foi possível gerar o PDF (erro {e.code})") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise ErroApi(f"não foi possível falar com o servidor: {getattr(e, 'reason', e)}") from None
+            self.quedas += 1
+            raise ErroApi(sem_servidor(e)) from None
 
     def vendas_do_produto(self, produto_id: int) -> list[dict]:
         return self._chamar(f"/api/devolucoes/vendas-do-produto?produto_id={int(produto_id)}")

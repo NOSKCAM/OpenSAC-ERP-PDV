@@ -51,12 +51,26 @@ class Base:
     def __init__(self, pasta: Path | None = None):
         self.pasta = Path(pasta or pasta_padrao())
         self.pasta.mkdir(parents=True, exist_ok=True)
+        self.aviso = ""  # arquivo daqui que estragou (a janela mostra ao abrir)
         self.dados = self._ler("base.json", None)
         self.trabalho = self._ler("pedidos.json", {"proximo_pedido": 1, "proximo_cliente": 1, "clientes_novos": [], "pedidos": []})
 
     def _ler(self, nome, padrao):
         arq = self.pasta / nome
-        return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else padrao
+        if not arq.exists():
+            return padrao
+        try:
+            dados = json.loads(arq.read_text(encoding="utf-8"))
+            if isinstance(dados, dict) and set(padrao or {"vendedor": 0, "clientes": 0, "produtos": 0}) <= set(dados):
+                return dados
+        except ValueError:
+            pass
+        guardado = arq.with_name(f"{arq.stem}-estragado-{datetime.now():%Y%m%d-%H%M%S}.json")
+        arq.replace(guardado)  # nunca apaga: o escritório ainda pode tentar aproveitar
+        self.aviso += (f"O arquivo {nome} deste computador estava estragado. Ele foi guardado em {guardado} e "
+                       + ("receba de novo os dados do escritório.\n" if padrao is None else
+                          "a lista de pedidos começou vazia: antes de vender, confira com o escritório quais pedidos já chegaram.\n"))
+        return padrao
 
     def _gravar(self, nome, dados):
         tmp = self.pasta / (nome + ".tmp")

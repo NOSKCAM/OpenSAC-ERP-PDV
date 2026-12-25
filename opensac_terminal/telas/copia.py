@@ -28,6 +28,7 @@ def texto_do_resultado(r: dict) -> str:
 
 
 class JanelaCopia(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "copia"
     ATALHOS_TELA = [("F5", "Atualizar a cópia agora")]
 

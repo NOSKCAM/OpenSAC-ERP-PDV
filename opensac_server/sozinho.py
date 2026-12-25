@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import threading
 import zipfile
+import zlib
 from http import HTTPStatus
 from pathlib import Path
 
@@ -203,7 +204,7 @@ def _banco_do_backup(arquivo: str, novo: str, modelo_ao_lado: str = "/loja.db") 
                     soma = json.loads(z.read(NOME_MANIFESTO))["sha256"]
                     with z.open(NOME_BANCO) as de:
                         _copiar(de, para, soma)
-            except (zipfile.BadZipFile, KeyError, ValueError):
+            except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, TypeError, ValueError):
                 raise ErroNegocio("Este arquivo não é um backup do OpenSAC. Se ele veio do Tecnobyte, escolha Tecnobyte.") from None
 
 
@@ -282,7 +283,7 @@ def trazer(origem: str, arquivo: str, novo: str, temporario: str, progresso) -> 
         finally:
             con.close()
         con = conectar(novo)
-    except sqlite3.DatabaseError:
+    except (sqlite3.DatabaseError, UnicodeDecodeError):
         raise ErroNegocio("O arquivo está estragado. Use outra cópia.") from None
     try:
         r = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("produtos", "clientes", "vendas")}

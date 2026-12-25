@@ -155,8 +155,11 @@ class JanelaMovimentoBancario(Janela):
             return False
         try:
             self.dados = self.app.api.extrato_bancario(conta["id"], _iso(self.var_inicio.get()), _iso(self.var_fim.get()))
-        except (ValueError, ErroApi) as e:
-            messagebox.showinfo("Movimento bancário", f"Confira as datas (DD/MM/AAAA). {e}", parent=self)
+        except ErroApi as e:
+            messagebox.showinfo("Movimento bancário", str(e), parent=self)
+            return False
+        except ValueError:
+            messagebox.showinfo("Movimento bancário", "Confira as datas (DD/MM/AAAA).", parent=self)
             return False
         for m in self.dados["movimentos"]:
             v = m["valor"]

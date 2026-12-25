@@ -64,12 +64,7 @@ class JanelaDevolucao(Janela):
     def __init__(self, app, venda_id: int | None = None):
         super().__init__(app, "Devolução de produto", "940x710")
         self.minsize(760, 690)
-        try:
-            self.produtos = app.api.produtos()
-        except ErroApi as e:
-            messagebox.showerror("Devolução", str(e))
-            self.after(0, self.destroy)
-            return
+        self.produtos = app.api.produtos()
         self.venda_id: int | None = None
         self.itens: list[dict] = []
 

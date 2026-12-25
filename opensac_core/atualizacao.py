@@ -15,6 +15,7 @@ import shutil
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 from opensac_core.assinatura import assinar, chave_publica, verificar
@@ -73,6 +74,13 @@ def gerar_pacote(raiz: Path, versao: str, privada: bytes, destino: Path, notas: 
 
 def ler_pacote(arquivo: Path, publica: bytes = CHAVE_PUBLICA) -> dict:
     """Confere assinatura e arquivos; devolve o manifesto. Qualquer problema -> ErroAtualizacao (nada é instalado)."""
+    try:
+        return _ler_pacote(arquivo, publica)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, KeyError, TypeError, ValueError) as e:
+        raise ErroAtualizacao("A atualização está corrompida: baixe o arquivo de novo.") from e
+
+
+def _ler_pacote(arquivo: Path, publica: bytes) -> dict:
     try:
         z = zipfile.ZipFile(arquivo)
     except (OSError, zipfile.BadZipFile) as e:

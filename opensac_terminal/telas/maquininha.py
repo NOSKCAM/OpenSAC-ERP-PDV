@@ -218,13 +218,13 @@ class JanelaMaquininhas(Janela):
             self.grade.insert("", "end", iid=str(t["id"]), values=(t["nome"], t["serial"], "Sim" if t["ativo"] else "Não"))
 
     def _servico(self) -> str:
-        return next(k for k, v in self.dados["integradores"].items() if v == self.var_servico.get())
+        return next((k for k, v in self.dados.get("integradores", {}).items() if v == self.var_servico.get()), "")
 
     def _mostrar_chaves(self) -> None:
         for w in self.quadro_chaves.winfo_children():
             w.destroy()
         self.vars = {}
-        for n, ch in enumerate(self.dados["chaves"].get(self._servico(), [])):
+        for n, ch in enumerate(self.dados.get("chaves", {}).get(self._servico(), [])):
             ttk.Label(self.quadro_chaves, text=ch["rotulo"] + (" (guardada)" if ch["preenchida"] else ""), style="CardSuave.TLabel").grid(row=0, column=n, sticky="w")
             self.vars[ch["campo"]] = tk.StringVar()
             ttk.Entry(self.quadro_chaves, textvariable=self.vars[ch["campo"]], show="•", width=26).grid(row=1, column=n, sticky="w", padx=(0, 8))
@@ -268,7 +268,7 @@ class JanelaMaquininhas(Janela):
 
     def alterar(self) -> bool:
         sel = self.grade.selection()
-        t = next((t for t in self.dados["terminais"] if sel and str(t["id"]) == sel[0]), None)
+        t = next((t for t in self.dados.get("terminais", []) if sel and str(t["id"]) == sel[0]), None)
         return t is not None and self._form(t)
 
 

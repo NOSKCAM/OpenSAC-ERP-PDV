@@ -36,12 +36,7 @@ class JanelaBaixa(RascunhoVenda, Janela):
         self.itens: list[tuple[dict, float]] = []
         self.chave = uuid.uuid4().hex
         self.concluida: int | None = None
-        try:
-            self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror(self.TITULO[tipo], str(e))
-            self.after(0, self.destroy)
-            return
+        self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
         cab = ttk.Frame(self, style="Card.TFrame", padding=12)
         cab.pack(fill="x", padx=12, pady=(12, 6))
         self.var_motivo, self.var_dest, self.var_obs = tk.StringVar(), tk.StringVar(), tk.StringVar()

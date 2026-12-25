@@ -5,8 +5,10 @@ e um manifesto com data e checksum. A restauração confere o checksum antes de 
 """
 import hashlib
 import json
+import shutil
 import sqlite3
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 
@@ -53,14 +55,31 @@ def conferir_banco(caminho: Path) -> None:
     """A cópia abre e está inteira? Só leitura; falha vira ErroBackup."""
     try:
         con = sqlite3.connect(caminho)
+        con.text_factory = lambda b: b.decode("utf-8", "replace")  # banco estragado responde com texto ilegível
         try:
             resultado = con.execute("PRAGMA integrity_check").fetchone()[0]
         finally:
             con.close()
     except sqlite3.DatabaseError as e:
-        raise ErroBackup(f"o arquivo não é um banco de dados válido: {e}") from e
+        raise ErroBackup("o arquivo está estragado ou não é um banco de dados válido") from e
     if resultado != "ok":
         raise ErroBackup(f"a cópia não passou na conferência: {resultado}")
+
+
+def conferir_opensac(caminho: Path, rapido: bool = False) -> None:
+    """É mesmo um banco do OpenSAC? Um arquivo vazio ou de outro programa também “abre”: sem esta conferência a loja ficaria sem nada.
+    `rapido`: só olha se é o banco certo, sem ler o arquivo inteiro."""
+    if not rapido:
+        conferir_banco(caminho)
+    con = sqlite3.connect(caminho)
+    try:
+        tem = {n for (n,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    except sqlite3.DatabaseError as e:
+        raise ErroBackup("este arquivo não é um banco do OpenSAC ou está estragado") from e
+    finally:
+        con.close()
+    if not {"produtos", "vendas", "usuarios"} <= tem:
+        raise ErroBackup("este arquivo não é um banco do OpenSAC (está vazio ou é de outro programa)")
 
 
 def banco_em_uso(banco: Path) -> bool:
@@ -106,12 +125,19 @@ def trocar_banco(novo: Path, destino: Path) -> Path | None:
 
 
 def restaurar_backup(arquivo_zip: Path, banco_destino: Path) -> None:
-    with zipfile.ZipFile(arquivo_zip) as zf:
-        manifesto = json.loads(zf.read(NOME_MANIFESTO))
-        tmp = banco_destino.with_suffix(".restaurando.db")
-        with zf.open(NOME_BANCO) as origem, open(tmp, "wb") as destino:
-            destino.write(origem.read())
-    if _sha256(tmp) != manifesto["sha256"]:
+    tmp = banco_destino.with_suffix(".restaurando.db")
+    try:
+        with zipfile.ZipFile(arquivo_zip) as zf:
+            esperado = json.loads(zf.read(NOME_MANIFESTO))["sha256"]
+            with zf.open(NOME_BANCO) as origem, open(tmp, "wb") as destino:
+                shutil.copyfileobj(origem, destino, 1 << 20)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as e:
+        tmp.unlink(missing_ok=True)
+        raise ErroBackup("a cópia está estragada ou incompleta; o banco atual foi mantido") from e
+    except (KeyError, TypeError, ValueError) as e:
+        tmp.unlink(missing_ok=True)
+        raise ErroBackup("este .zip não é uma cópia do OpenSAC; o banco atual foi mantido") from e
+    if _sha256(tmp) != esperado:
         tmp.unlink()
         raise ErroBackup("checksum não confere: backup corrompido, banco original mantido")
     for lixo in ("-wal", "-shm"):  # sobras do banco antigo (modo WAL) não podem ser aplicadas sobre o restaurado

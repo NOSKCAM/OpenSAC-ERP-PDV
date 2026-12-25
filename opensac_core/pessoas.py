@@ -378,6 +378,21 @@ def refletir_do_papel(con, tabela: str, id_: int, acao: str) -> None:
                 con.execute("INSERT INTO pessoa_internet (pessoa_id, ordem, tipo, endereco) VALUES (?,1,'E-mail',?)", (pid, r["email"]))
 
 
+def perdeu_papel(con, tabela: str, pessoa_id: int | None) -> None:
+    """O cadastro saiu de clientes/fornecedores/...: a ficha perde só esse papel, ou sai junto se era o único.
+    Sem isto a ficha ficava para trás e, com o Tecnobyte ligado, o excluído voltava na leitura seguinte."""
+    papel = next((k for k, v in TABELA_DO_PAPEL.items() if v == tabela), None)
+    if papel is None or not pessoa_id:
+        return
+    with con:
+        if any(con.execute(f"SELECT 1 FROM {t} WHERE pessoa_id = ?", (pessoa_id,)).fetchone() for t in TABELA_DO_PAPEL.values()):
+            con.execute(f"UPDATE pessoas SET {papel} = 0 WHERE id = ?", (pessoa_id,))
+            return
+        for _nome, (lista, _c) in LISTAS.items():
+            con.execute(f"DELETE FROM {lista} WHERE pessoa_id = ?", (pessoa_id,))
+        con.execute("DELETE FROM pessoas WHERE id = ?", (pessoa_id,))
+
+
 def _limpar_orfas(con) -> None:
     """Ficha sem nenhum papel ligado (o cadastro foi excluído pela API antiga) sai da lista. Uma consulta só."""
     ligadas = " UNION ".join(f"SELECT pessoa_id FROM {t} WHERE pessoa_id IS NOT NULL" for t in TABELA_DO_PAPEL.values())

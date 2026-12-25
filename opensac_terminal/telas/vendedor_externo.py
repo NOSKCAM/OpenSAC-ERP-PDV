@@ -32,12 +32,7 @@ class JanelaVendedorExterno(Janela):
 
     def __init__(self, app):
         super().__init__(app, "OpenSAC Portátil: exportar e importar", "1000x660")
-        try:
-            self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror("OpenSAC Portátil", str(e))
-            self.after(0, self.destroy)
-            return
+        self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
         q, c = quadro(self, "Exportar para o vendedor")
         q.pack(fill="x", padx=12, pady=(22, 6))
 

@@ -895,9 +895,20 @@ def importar(origem: Path, destino: Path, vendas: bool = True, desde: str | None
             con.close()
 
 
-def importar_aberto(fb, con, vendas: bool = True, desde: str | None = None, progresso=print, so_cadastros: bool = False,
-                    espelho: bool = False) -> dict:
-    """O mesmo, com os dois bancos já abertos. `espelho`: contas e orçamentos com número fixo (a ponte ao vivo atualiza por ele)."""
+def importar_aberto(fb, con, *args, **opcoes) -> dict:
+    """O mesmo, com os dois bancos já abertos (as opções são as de `_importar_aberto`)."""
+    from opensac_vault import fbk_puro
+    try:
+        return _importar_aberto(fb, con, *args, **opcoes)
+    except (sqlite3.Error, LookupError, ValueError, TypeError, ArithmeticError) as e:
+        if not isinstance(fb, fbk_puro.Banco) or isinstance(e, (ErroFirebird, ErroNegocio)):
+            raise
+        raise ErroFirebird(f"o backup abriu, mas falta parte dos dados nele: está estragado, use outra cópia ({type(e).__name__}: {str(e)[:120]})") from e
+
+
+def _importar_aberto(fb, con, vendas: bool = True, desde: str | None = None, progresso=print, so_cadastros: bool = False,
+                     espelho: bool = False) -> dict:
+    """`espelho`: contas e orçamentos com número fixo (a ponte ao vivo atualiza por ele)."""
     log: list[str] = []
     progresso("pessoas...")
     vazio = con.execute("SELECT COUNT(*) FROM pessoas").fetchone()[0] == 0

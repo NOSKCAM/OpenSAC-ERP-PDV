@@ -136,6 +136,8 @@ class JanelaPrimeirosPassos(Janela):
 
     # ---------- andar ----------
     def continuar(self) -> bool:
+        if self.gravar_etapa is None:  # já terminou: clique repetido no botão
+            return False
         try:
             if not self.gravar_etapa():
                 return False

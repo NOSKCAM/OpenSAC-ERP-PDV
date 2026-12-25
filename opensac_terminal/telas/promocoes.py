@@ -21,14 +21,9 @@ class JanelaPromocoes(Janela):
 
     def __init__(self, app):
         super().__init__(app, "Promoções", "1100x560")
-        try:
-            grupos = [""] + [c["nome"] for c in app.api.classificacoes("grupo")]
-            fabricantes = [""] + [c["nome"] for c in app.api.classificacoes("fabricante")]
-            self.tabelas = opcoes_de_tabela(app)
-        except ErroApi as e:
-            messagebox.showerror("Promoções", str(e))
-            self.after(0, self.destroy)
-            return
+        grupos = [""] + [c["nome"] for c in app.api.classificacoes("grupo")]
+        fabricantes = [""] + [c["nome"] for c in app.api.classificacoes("fabricante")]
+        self.tabelas = opcoes_de_tabela(app)
         caixa = ttk.LabelFrame(self, text="Nova promoção", padding=8)
         caixa.pack(fill="x", padx=12, pady=(22, 6))
         self.cb_grupo = self._campo(caixa, "Grupo", grupos, 0)

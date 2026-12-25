@@ -324,10 +324,7 @@ async function chamarApi(caminho, opcoes) {
     r = await pedirLoja(caminho, { ...opcoes, headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}) } });
-  } catch (e) {
-    if (sozinho || ponte) throw e;
-    throw new Error(base ? "Sem conexão com o servidor da loja. Confira a internet e o endereço." : "Sem conexão com o servidor.");
-  }
+  } catch (e) { throw e instanceof TypeError ? new Error("Sem conexão com o servidor.") : e; }
   const corpo = await r.json().catch(() => ({}));
   if (r.status === 401 && token) { encerrar(); throw new Error("Sua sessão terminou. Entre de novo."); }
   if (r.status === 403 && corpo.fora_horario && token) { mostrarBloqueio(corpo.erro); throw new Error(corpo.erro); }
@@ -535,13 +532,14 @@ async function telaVendas() { desta();
   carregarVendas();
 }
 async function carregarVendas() {
+  if (!$("listaVendas")) return;  // já foi para outra tela (digitou e saiu, ou estornou pela ficha do cliente)
   const ate = hojeIso();
   const d = new Date(); d.setDate(d.getDate() - (Number(periodoVendas) || 1) + 1);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   const texto = (($("buscaVendas") || {}).value || "").trim(), tudo = texto || periodoVendas === "todas";  // procurar vale para todas as datas
   try {
     const vendas = await api("/api/vendas?texto=" + encodeURIComponent(texto) + (tudo ? "&limite=" + (mostrar + 1) : `&de=${d.toISOString().slice(0, 10)}&ate=${ate}&limite=0`));
-    if ((($("buscaVendas") || {}).value || "").trim() !== texto) return;  // a pessoa já digitou outra coisa
+    if ((($("buscaVendas") || {}).value || "").trim() !== texto || !$("listaVendas")) return;  // a pessoa já digitou outra coisa ou mudou de tela
     const validas = vendas.filter((v) => v.situacao === "concluída");
     const total = validas.reduce((s, v) => s + (v.total || 0), 0);
     $("totalVendas").innerHTML = `<h2 class="num">${tudo ? `${vendas.length > mostrar ? "Últimas " + mostrar : vendas.length} ${vendas.length === 1 ? "venda" : "vendas"}` : `${validas.length} concluídas · ${brl(total)}`}</h2>`;
@@ -552,7 +550,7 @@ async function carregarVendas() {
       + (tudo && vendas.length > mostrar ? '<button class="botao sec" data-vermais>Mostrar mais</button>' : verMais(vendas.length))
       : `<p class="vazio">${texto ? "Nenhuma venda com esse número ou cliente." : "Nenhuma venda neste período."}</p>`;
     $("listaVendas").querySelectorAll("[data-venda]").forEach((b) => b.addEventListener("click", () => verVenda(b.dataset.venda)));
-  } catch (e) { $("listaVendas").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  } catch (e) { if ($("listaVendas")) $("listaVendas").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
 }
 function situacao(s) {
   const cls = s === "concluída" ? "" : s === "estornada" || s === "cancelada" ? " erro" : " alerta";
@@ -1611,7 +1609,7 @@ async function telaCaixa() {
       $("cxAnt").onclick = caixasAnteriores;
       $("cxAbrir").onclick = async () => {
         try { await post("/api/caixa/abrir", { troco_inicial: numero($("cxTroco").value) }); avisar("Caixa aberto."); telaCaixa(); }
-        catch (e) { $("cxErro").textContent = e.message; }
+        catch (e) { if ($("cxErro")) $("cxErro").textContent = e.message; }
       };
       return;
     }

@@ -19,6 +19,7 @@ class JanelaTecnobyte(Janela):
 
     def __init__(self, app):
         super().__init__(app, "Tecnobyte ao vivo", "860x620")
+        self.dados: dict = {}
         self.barra([("💾 Salvar", self.salvar, "salvar"), ("🔌 Testar ligação", self.testar, "testar"), None,
                     ("⟳ Atualizar agora (F5)", self.atualizar, "atualizar"), ("↺ Refazer a cópia", self.refazer, "refazer"),
                     None, ("🕓 Vendas esperando", self.ver_esperando, "relogio")])

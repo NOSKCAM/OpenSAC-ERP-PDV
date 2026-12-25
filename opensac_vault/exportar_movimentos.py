@@ -37,6 +37,12 @@ def _donos(con, pessoas: dict[int, int]) -> dict[str, dict[str, int]]:
             for tipo, tabela in (("receber", "clientes"), ("pagar", "fornecedores"))}
 
 
+def _fornecedor_nao_informado(cur: Cursor) -> int:
+    return cur.um("SELECT FIRST 1 ID FROM PESSOA WHERE NOME = 'FORNECEDOR NAO INFORMADO'") or cur.inserir(
+        "PESSOA", uuid=sc.uuid_longo(), codigo=cur.um("SELECT MAX(CODIGO) + 1 FROM PESSOA"), nome="FORNECEDOR NAO INFORMADO",
+        tipopessoa=2, indicadorie=3, vendedor=NAO, cliente=NAO, fornecedor=SIM, transportador=NAO, datacad=date.today())
+
+
 def _apagar_recebimento(cur: Cursor, crp: int) -> None:
     """Desfaz o PAGTO de uma conta (e o lançamento no banco), se ele não quitou outras contas ou vendas também."""
     for pagto, mov in cur.linhas("SELECT P.ID, P.MOVBANCO_ID FROM PAGTOCRP X JOIN PAGTO P ON P.ID = X.PAGTO_ID WHERE X.CRP_ID = ?", (crp,)):
@@ -121,6 +127,9 @@ def exportar_contas(fb, cur: Cursor, con, pessoas: dict[int, int], compras: dict
                     r["titulos_alterados"] += 1
                 cur.atualizar("CRP", crp, **muda)
         elif crp is None:
+            if dono is None and t["tipo"] == "pagar":  # lá toda conta tem pessoa: a da compra, ou "FORNECEDOR NAO INFORMADO"
+                compra = compras.get(t["origem_id"])
+                dono = (cur.um("SELECT FORNECEDOR_ID FROM COMPRA WHERE ID = ?", (compra,)) if compra else None) or _fornecedor_nao_informado(cur)
             if dono is None:
                 log.append(f"conta {t['id']} sem pessoa ligada não foi exportada")
                 continue
@@ -191,9 +200,7 @@ def exportar_compras(fb, cur: Cursor, con, pessoas, produtos, meios, log: list[s
             continue
         fornecedor = donos.get(str(c["fornecedor_id"]))
         if fornecedor is None:
-            sem_fornecedor = sem_fornecedor or cur.um("SELECT FIRST 1 ID FROM PESSOA WHERE NOME = 'FORNECEDOR NAO INFORMADO'") or cur.inserir(
-                "PESSOA", uuid=sc.uuid_longo(), codigo=cur.um("SELECT MAX(CODIGO) + 1 FROM PESSOA"), nome="FORNECEDOR NAO INFORMADO",
-                tipopessoa=2, indicadorie=3, vendedor=NAO, cliente=NAO, fornecedor=SIM, transportador=NAO, datacad=date.today())
+            sem_fornecedor = sem_fornecedor or _fornecedor_nao_informado(cur)
             fornecedor = sem_fornecedor
         if c["sac_id"] in la:  # estava aberta lá: regrava os itens
             cid = c["sac_id"]
@@ -263,6 +270,7 @@ def exportar_devolucoes(cur: Cursor, con, produtos, log: list[str]) -> int:
     for sac, cancelada, estornada, motivo in con.execute("SELECT sac_id, cancelada, estornada, motivo FROM devolucoes WHERE sac_id IS NOT NULL").fetchall():
         if cancelada:
             cur.execute("UPDATE DEVVENDA SET SITUACAO = 6 WHERE ID = ? AND SITUACAO <> 6", (sac,))
+            cur.execute("UPDATE DEVVENDA SET OBS = ? WHERE ID = ? AND OBS IS DISTINCT FROM CAST(? AS VARCHAR(80))", (motivo, sac, motivo))
         elif estornada:
             cur.atualizar("DEVVENDA", sac, situacao=6, obs=sc.marcar_estorno(motivo))
         else:  # o cancelamento foi desfeito aqui

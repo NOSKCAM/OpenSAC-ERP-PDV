@@ -26,6 +26,8 @@ def ler_png(dados: bytes) -> dict:
         tam, tipo = struct.unpack(">I4s", dados[pos:pos + 8])
         corpo = dados[pos + 8:pos + 8 + tam]
         if tipo == b"IHDR":
+            if len(corpo) != 13:
+                raise ErroLogo("PNG incompleto")
             ihdr = struct.unpack(">IIBBBBB", corpo)
         elif tipo == b"IDAT":
             idat.append(corpo)

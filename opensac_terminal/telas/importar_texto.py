@@ -16,7 +16,7 @@ def ler_arquivo(caminho: str) -> str:
     """Texto do arquivo em UTF-8, UTF-16 (Excel, “texto Unicode”) ou no padrão antigo do Windows."""
     dados = Path(caminho).read_bytes()
     if dados[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return dados.decode("utf-16")
+        return dados.decode("utf-16", errors="replace")
     try:
         return dados.decode("utf-8-sig")
     except UnicodeDecodeError:

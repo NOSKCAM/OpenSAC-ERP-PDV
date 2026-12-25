@@ -13,6 +13,7 @@ import sqlite3
 import struct
 import unicodedata
 import zipfile
+import zlib
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -126,9 +127,9 @@ class Modelo(fbk.Banco):
                 con.execute("COMMIT")
             con.execute("BEGIN")
             self._regras()
-        except (struct.error, KeyError, IndexError, UnicodeDecodeError, zipfile.BadZipFile) as e:
+        except (struct.error, KeyError, IndexError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error, EOFError) as e:
             con.close()
-            raise ErroFirebird(f"não consegui ler o backup guardado do Tecnobyte: {e!r}") from e
+            raise ErroFirebird(f"não consegui ler o backup guardado do Tecnobyte: ele está estragado ou incompleto ({type(e).__name__})") from e
         except BaseException:
             con.close()
             raise

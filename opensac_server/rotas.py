@@ -102,6 +102,8 @@ ROTAS: dict[tuple[str, str], tuple[str, Callable]] = {}
 
 
 def rota(metodo: str, caminho: str, permissao: str):
+    assert isinstance(permissao, str), caminho  # alternativas vão no mesmo texto: "a|b"
+
     def registrar(funcao):
         ROTAS[(metodo, caminho)] = (permissao, funcao)
         return funcao
@@ -267,7 +269,9 @@ def _registrar_cadastro(tabela: str) -> None:
         id_ = int(p.corpo["id"])
         if tabela == "clientes":
             vinculos_vendedor.conferir_cliente(*_quem(p), id_)
+        ficha = p.con.execute(f"SELECT pessoa_id FROM {tabela} WHERE id = ?", (id_,)).fetchone() if tabela != "produtos" else None
         cadastros.excluir(p.con, tabela, id_)
+        pessoas.perdeu_papel(p.con, tabela, ficha and ficha[0])
         p.auditar(f"{rotulo}-excluido", f"id {id_}")
         return 200, {"ok": True}
 
@@ -657,7 +661,7 @@ def _tef_cancelar(p: Pedido):
     return 200, r
 
 
-@rota("POST", "/api/tef/estornar", ("vendas:estornar", "vendas:estornar-do-dia"))
+@rota("POST", "/api/tef/estornar", "vendas:estornar|vendas:estornar-dia")
 def _tef_estornar(p: Pedido):
     pagamento = tef.obter(p.con, int(p.corpo["id"]))
     if not seguranca.pode(p.sessao.permissoes, "vendas:estornar") and pagamento["criado_em"][:10] != date.today().isoformat():
@@ -1004,7 +1008,7 @@ def _pdf_etiquetas(p: Pedido):
             if titulo and not clientes:  # Configurações locais > Produtos > Título das etiquetas
                 textos = [[titulo, *t] for t in textos]
             dados = etiquetas.etiquetas_pdf(textos, *args[:2], args[2], args[3], args[4], args[5], papel=papel, medidas=medidas)
-    except (etiquetas.ErroEtiqueta, ValueError) as e:
+    except etiquetas.ErroEtiqueta as e:
         raise ErroNegocio(str(e)) from e
     return Arquivo(dados, "etiquetas.pdf")
 

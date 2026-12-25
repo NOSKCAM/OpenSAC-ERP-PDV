@@ -47,6 +47,16 @@
                 { id: 2, tipo: "receber", parte: 2, parcela: 2, valor: 80, pago: 0, quitado: 0, vencimento: hoje(), juro_mensal: 3 },
                 { id: 3, tipo: "pagar", parte: 0, parcela: 1, valor: 320, pago: 0, quitado: 0, vencimento: diasAtras(-5), juro_mensal: 0, nome: "Distribuidora exemplo" }] };
   }
+  function relatorio(q) {  // "Ver na tela" no modo de teste
+    const col = (chave, rotulo, tipo) => ({ chave, rotulo, tipo }), soma = (l, c) => r2(l.reduce((s, x) => s + (x[c] || 0), 0));
+    if (q.get("nome") === "estoque") {
+      const linhas = d.produtos.map((p) => ({ codigo: p.codigo, descricao: p.descricao, estoque: p.estoque, preco: p.preco, total: r2(p.estoque * p.preco) }));
+      return { colunas: [col("codigo", "Código"), col("descricao", "Produto"), col("estoque", "Estoque", "num"), col("preco", "Preço", "brl"), col("total", "Total", "brl")], linhas, totais: { total: soma(linhas, "total") } };
+    }
+    const linhas = d.vendas.filter((v) => v.situacao === "concluída" && (!q.get("de") || v.data >= q.get("de")) && (!q.get("ate") || v.data <= q.get("ate")))
+      .map((v) => ({ id: v.id, data: v.data, cliente: v.cliente || "Consumidor final", total: v.total }));
+    return { colunas: [col("id", "Nº"), col("data", "Data", "data"), col("cliente", "Cliente"), col("total", "Total", "brl")], linhas, totais: linhas.length ? { total: soma(linhas, "total") } : {} };
+  }
   let d = JSON.parse(localStorage.getItem(CHAVE) || "null") || inicial();
   const guardar = () => localStorage.setItem(CHAVE, JSON.stringify(d));
   const erro = (m) => { throw new Error(m); };
@@ -147,7 +157,7 @@
     "/api/pix": () => ({ codigo: "OpenSAC modo de teste: este codigo nao e um Pix de verdade", matriz: ["111111100110101110010111001111111","100000100001100101101111001000001","101110100011101001110011001011101","101110100000110100110001101011101","101110100011010010100101001011101","100000101001011000111010101000001","111111101010101010101010101111111","000000000011000001010101000000000","100101101000001110001110110100000","111110011001101011001100111101011","110010111100100000110000011110101","110011000000001110110101111101011","001010100000000001000101111000001","011010001101100111011110111110111","000000110111010001001011100111010","111101010000011101111101010000001","110110110101000011111110111000000","100110010101001010100101110001010","111100111111101000001000011111101","101000010011011011001111110110001","110100110001011010000100010001000","011011001101010110001101111001010","110100110011110101111010100001101","010010010101101010000100001101011","100100100000001101100100111110000","000000001111100001011111100010110","111111100001100001000000101011010","100000101010111111110110100010000","101110100001001000110100111111111","101110101010100100000100011101100","101110100101001010101000100111001","100000100100100111000101111001000","111111101000001010000111110011010"].map((l) => [...l].map(Number)) }),
     "/api/impressoras": () => ({ computadores: [{ computador: "SERVIDOR-EXEMPLO", servidor: true,
       impressoras: [{ nome: "Impressora de exemplo (não imprime)", padrao: true }] }] }),
-    "/api/relatorios": () => [{ nome: "vendas", titulo: "Listagem de vendas", periodo: true }, { nome: "estoque", titulo: "Posição de estoque", periodo: false }],
+    "/api/relatorios": (q) => q.get("nome") ? relatorio(q) : [{ nome: "vendas", titulo: "Listagem de vendas", periodo: true }, { nome: "estoque", titulo: "Posição de estoque", periodo: false }],
   };
 
   const POST = {

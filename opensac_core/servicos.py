@@ -483,7 +483,9 @@ def registrar_venda(con, cliente_id, itens, data=None, orcamento=False, parcelas
         taxa = arredondar(total * taxa_pct / 100, 2)
         total = round(total + taxa, 2)
     forma, recebido, troco = _pagamento(forma, cliente, total, recebido, orcamento)
-    a_prazo = forma in A_PRAZO and parcelas > 0
+    if parcelas < 0 or (forma in A_PRAZO and not orcamento and not plano and not 1 <= parcelas <= 200):
+        raise ErroNegocio("parcelamento: de 1 a 200 parcelas")  # com 0, a venda a prazo ficava sem conta a receber
+    a_prazo = forma in A_PRAZO
     if a_prazo and not liberar_credito:
         conferir_credito(con, cliente, total)
 
@@ -1208,6 +1210,8 @@ def gerar_parcelas(con, tipo, origem_id, parte_id, valor_total, parcelas, data_i
                 (tipo, origem_id, str(parte_id), n + numero_inicial - 1, valor, venc,
                  f"{origem_id}-{n + numero_inicial - 1}", data_inicial, juro))
         return
+    if not 1 <= parcelas <= 200:
+        raise ErroNegocio("parcelamento: de 1 a 200 parcelas")
     base = round(valor_total / parcelas, 2)
     valores = [base] * parcelas
     valores[-1] = round(valor_total - base * (parcelas - 1), 2)

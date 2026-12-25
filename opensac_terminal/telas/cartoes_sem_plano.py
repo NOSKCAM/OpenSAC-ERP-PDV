@@ -41,6 +41,7 @@ class JanelaCartoesSemPlano(Janela):
         self.grade.bind("<<TreeviewSelect>>", lambda _e: self._somar())
         self.bind("<F2>", lambda _e: self.gerar())
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.bandeiras, self.administradoras, self.linhas = {}, {}, {}  # sem permissão ou sem servidor: a tela fica vazia
         self.carregar()
 
     def carregar(self) -> None:

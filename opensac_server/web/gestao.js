@@ -150,15 +150,17 @@ async function telaCompras() { desta();
   }
   let espera;
   const carregar = async () => {
+    if (!$("listaComp")) return;  // já foi para outra tela
     try {
       const lista = await api(`/api/compras?limite=${mostrar + 1}&texto=` + encodeURIComponent($("buscaComp").value.trim()));
+      if (!$("listaComp")) return;
       $("listaComp").innerHTML = lista.length ? (emTabela() ? grade("compras", lista.slice(0, mostrar)) : '<div class="lista">' + lista.slice(0, mostrar).map((c) => `<button class="item" data-comp="${c.id}">
         <div class="meio"><div class="titulo">${esc(c.fornecedor || "Sem fornecedor")} ${c.situacao === "concluída" ? "" : tag(c.situacao, c.situacao === "estornada" ? COR_ERRO : COR_ALERTA)}</div>
         <div class="sub">Compra ${c.id} · ${dataBr(c.data)}${c.documento ? " · nota " + esc(c.documento) : ""}</div></div>
         <div class="lado num"><b>${brl(c.total)}</b></div></button>`).join("") + "</div>") + (lista.length > mostrar ? '<button class="botao sec" data-vermais>Mostrar mais</button>' : "")
         : '<p class="vazio">Nenhuma compra. Toque em + para dar entrada numa nota.</p>';
       $("listaComp").querySelectorAll("[data-comp]").forEach((b) => b.onclick = () => verCompra(b.dataset.comp));
-    } catch (e) { $("listaComp").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+    } catch (e) { if ($("listaComp")) $("listaComp").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
   };
   $("buscaComp").oninput = () => { clearTimeout(espera); espera = setTimeout(carregar, 300); };
   carregar();

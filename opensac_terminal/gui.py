@@ -150,7 +150,21 @@ class App(tk.Tk):
 
     def report_callback_exception(self, tipo, erro, tb):
         """Qualquer erro dentro de um botão/tecla cai aqui em vez de sumir no terminal."""
+        if self.aviso_simples(tipo, erro):
+            return
         self.mostrar_erro(tipo, erro, tb)
+
+    def aviso_simples(self, tipo, erro) -> bool:
+        """O que não é defeito não abre relatório de erro: servidor que recusou ou caiu, valor digitado errado, janela já fechada."""
+        if issubclass(tipo, tk.TclError):
+            return any(t in str(erro) for t in ("invalid command name", "bad window path name", "has been destroyed"))
+        if issubclass(tipo, ErroApi) or (tipo is ValueError and str(erro).startswith(("data inválida", "isto não é um número"))):
+            messagebox.showwarning("OpenSAC", str(erro)[:1].upper() + str(erro)[1:])
+            return True
+        if issubclass(tipo, OSError) and erro.filename:  # pasta que sumiu, pen drive fora, planilha aberta no Excel
+            messagebox.showwarning("OpenSAC", erros.do_arquivo(erro))
+            return True
+        return False
 
     def mostrar_erro(self, tipo, erro, tb):
         relatorio = erros.montar_relatorio(tipo, erro, tb)

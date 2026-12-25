@@ -39,7 +39,10 @@ async function guardarParaSemInternet() {  // depois da primeira vez abre sem in
 // Todo pedido do app passa por aqui: ou vai pela rede, ou para o programa que está neste aparelho
 async function pedirLoja(caminho, opcoes = {}) {
   if (ponte) return Terminal.pedir(caminho, opcoes);
-  if (!sozinho) return fetch(base + caminho, { ...opcoes, headers: { "ngrok-skip-browser-warning": "1", ...opcoes.headers } });
+  if (!sozinho) {
+    try { return await fetch(base + caminho, { ...opcoes, headers: { "ngrok-skip-browser-warning": "1", ...opcoes.headers } }); }
+    catch (e) { throw new Error(base ? "Sem conexão com o servidor da loja. Confira a internet e o endereço." : "Sem conexão com o servidor."); }  // o navegador explica em inglês
+  }
   await Motor.ligar();
   const aut = (opcoes.headers || {}).Authorization || "";
   if ((opcoes.method || "GET") !== "GET" && !caminho.startsWith("/api/log")) localStorage.setItem("copiaMudou", "1");  // tem o que copiar (copias.js)

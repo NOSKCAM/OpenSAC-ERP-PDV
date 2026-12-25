@@ -79,12 +79,7 @@ class JanelaRelatorioDaVenda(Janela):
     def __init__(self, app, nome: str, registro_id: int, campo: str = "venda_id"):
         super().__init__(app, "Relatório", "980x480")
         self.nome, self.registro_id, self.campo = nome, registro_id, campo
-        try:
-            self.rel = app.api.relatorio(nome, **{campo: registro_id})
-        except ErroApi as e:
-            messagebox.showerror("Relatório", str(e))
-            self.after(0, self.destroy)
-            return
+        self.rel = app.api.relatorio(nome, **{campo: registro_id})
         rel = self.rel
         self.title(rel["titulo"])
         rodape = ttk.Frame(self)
@@ -130,12 +125,7 @@ class JanelaRelatorios(Janela):
         super().__init__(app, titulo, "1260x720")
         self.extra_fixo = {k: v for k, v in (extra or {}).items() if v not in (None, "", False)}  # ex.: só de um cliente
         self.minsize(760, 440)
-        try:
-            self.catalogo = app.api.relatorios()
-        except ErroApi as e:
-            messagebox.showerror("Relatórios", str(e))
-            self.after(0, self.destroy)
-            return
+        self.catalogo = app.api.relatorios()
         self.rel: dict | None = None
         topo = ttk.Frame(self, style="Card.TFrame", padding=8)
         topo.pack(fill="x", padx=12, pady=(14, 6))

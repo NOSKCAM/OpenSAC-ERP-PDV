@@ -101,6 +101,8 @@ def _conferir_itens(con, venda_id: int, itens) -> tuple[dict[int, float], dict[i
         if item is None:
             raise ErroNegocio(f"o produto {produto_id} não faz parte da venda {venda_id}")
         if qtd > item["disponivel"] + 1e-9:
+            if item["disponivel"] <= 0:
+                raise ErroNegocio(f"{item['descricao']}: tudo o que foi vendido já foi devolvido")
             raise ErroNegocio(f"{item['descricao']}: só {item['disponivel']:g} ainda pode(m) ser devolvido(s)")
     return pedidas, disponiveis
 

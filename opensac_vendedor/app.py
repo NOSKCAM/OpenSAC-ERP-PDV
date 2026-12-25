@@ -11,7 +11,9 @@ from opensac_terminal.telas.base import (
     abrir_arquivo,
     aplicar_estilo,
     brl,
+    em_portugues,
     ligar_teclado,
+    manter_janela_na_frente,
     montar_grade,
     para_numero,
     quadro,
@@ -403,6 +405,7 @@ class JanelaVendedor(tk.Tk):
     def __init__(self, base: Base | None = None):
         super().__init__()
         aplicar_estilo(self)
+        manter_janela_na_frente(self)  # avisos por cima da janela em uso e em português
         ligar_teclado(self)  # setas entre campos e Enter avança (se ligado), como no programa principal
         self.title(NOME)
         self.geometry("1200x600")
@@ -429,6 +432,12 @@ class JanelaVendedor(tk.Tk):
         self.grade.bind("<Delete>", lambda _e: self.excluir())
         self.bind("<F1>", lambda _e: self.ajuda())
         self.carregar()
+        if self.base.aviso:
+            self.after(300, lambda: messagebox.showwarning(NOME, self.base.aviso, parent=self))
+
+    def report_callback_exception(self, tipo, erro, _tb):
+        """Erro que ninguém previu: avisa em vez de o botão simplesmente não fazer nada."""
+        messagebox.showerror(NOME, f"Não deu certo: {em_portugues(erro) or tipo.__name__}", parent=self)
 
     def ajuda(self, topico: str | None = None):
         return _ajuda(self, topico or self.AJUDA)

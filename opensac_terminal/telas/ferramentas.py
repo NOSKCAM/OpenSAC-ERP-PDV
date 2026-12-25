@@ -23,6 +23,7 @@ MODOS_DIVIDIDO = {"Livre (vários crediários e clientes)": "livre", "Igual ao o
 
 class JanelaCalculadora(Janela):
     """F12: calculadora comum, com botões e teclado (números, + - * /, Enter =, vírgula, Backspace, Delete limpa)."""
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "atalhos"
     BOTOES = (("%", "C", "⌫", "/"), ("7", "8", "9", "*"), ("4", "5", "6", "-"), ("1", "2", "3", "+"), ("±", "0", ",", "="))
     TEXTO = {"/": "÷", "*": "×", "-": "−", "⌫": "⌫"}
@@ -239,12 +240,7 @@ class JanelaConfiguracoes(Janela):
     def __init__(self, app):
         super().__init__(app, "Configurações gerais", "820x600")
         self.minsize(700, 480)
-        try:
-            self.valores = app.api.configuracoes()
-        except ErroApi as e:
-            messagebox.showerror("Configurações", str(e))
-            self.after(0, self.destroy)
-            return
+        self.valores = app.api.configuracoes()
         v = self.valores
         self.var_imprimir = tk.BooleanVar(value=v["venda_imprimir_ao_concluir"] == "1")
         self.var_imprimir_pdv = tk.BooleanVar(value=v.get("pdv_imprimir_ao_concluir", "1") == "1")
@@ -746,6 +742,7 @@ class JanelaConfiguracoes(Janela):
 
 class JanelaJanelas(Janela):
     """Ferramentas > Janelas (Ctrl+Alt+J), como no original: lista as telas abertas e traz a escolhida para a frente."""
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "atalhos"
 
     def __init__(self, app):
@@ -781,6 +778,7 @@ class JanelaJanelas(Janela):
 
 
 class JanelaAtalhos(Janela):
+    ABRE_SEM_SERVIDOR = True
     AJUDA = "atalhos"
     def __init__(self, app):
         super().__init__(app, "Teclas de atalho", "560x460")

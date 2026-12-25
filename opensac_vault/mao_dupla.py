@@ -477,6 +477,8 @@ def _explicar(e: BaseException) -> BaseException:
     texto = str(e).lower()
     if isinstance(e, (Refazer, ErroNegocio)):
         return e
+    if isinstance(e, UnicodeEncodeError):  # emoji e letras de outros alfabetos não cabem no banco de lá
+        return ErroNegocio(f"o Tecnobyte não aceita “{e.object[e.start:e.end]}” em nenhum texto: tire e tente de novo")
     if "lock" in texto or "deadlock" in texto or "concurrent update" in texto:
         return Refazer("preso")
     from opensac_core.tecnobyte import SemLigacao, caiu

@@ -76,14 +76,9 @@ class JanelaPDV(RascunhoVenda, AtualizaCadastros, EdicaoItens, Janela):
         self.precos_de: int | None = None  # de onde vieram os itens: os preços combinados lá valem aqui
         self.ultima: dict | None = None
         self.cliente: dict | None = None
-        try:
-            self.clientes = [c for c in app.api.clientes() if c.get("ativo", 1)]
-            self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
-            self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
-        except ErroApi as e:
-            messagebox.showerror("PDV", str(e))
-            self.after(0, self.destroy)
-            return
+        self.clientes = [c for c in app.api.clientes() if c.get("ativo", 1)]
+        self.produtos = [p for p in app.api.produtos() if p.get("ativo", 1)]
+        self.vendedores = [v for v in app.api.vendedores() if v.get("ativo", 1)]
         self.ligar_atualizacao()
         if not itens:  # veio de Vendas com itens: não oferece outra venda por cima
             self.ligar_rascunho("pdv")

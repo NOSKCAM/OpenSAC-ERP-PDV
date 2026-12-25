@@ -39,7 +39,7 @@ from opensac_core import (
 )
 from opensac_core.db import conectar
 from opensac_core.servicos import ErroNegocio
-from opensac_server import rotas
+from opensac_server import entrada, rotas
 
 PASTA_WEB = Path(__file__).parent / "web"
 _MANUAL: bytes | None = None  # manual em HTML, gerado na primeira vez que alguém abre
@@ -83,6 +83,13 @@ MAX_CORPO_LOGO = 2 * 1024 * 1024  # só a rota da logo (exige permissão de conf
 MAX_CORPO_ARQUIVO = 4 * 1024 * 1024  # nota fiscal (XML) ou lista de mercadoria importada nas compras
 MAIORES = {"/api/empresa/logo": MAX_CORPO_LOGO, "/api/compras/importar/ler": MAX_CORPO_ARQUIVO,
            "/api/compras/importar/gravar": MAX_CORPO_ARQUIVO, "/api/importar-texto": MAX_CORPO_ARQUIVO}
+# Conferir e gravar são dois passos. Com dois aparelhos no mesmo instante, os dois conferiam antes de qualquer um gravar: vendia além
+# do estoque e devolvia a mesma mercadoria duas vezes. Por isso cada gravação espera a anterior. Ficam fora as que falam com a
+# internet, com a impressora ou com o Tecnobyte (podem demorar e não mexem em estoque nem em dinheiro daqui, ou têm trava própria).
+SEM_FILA = ("/api/tef/", "/api/boletos/registrar", "/api/boletos/conciliar", "/api/boletos/vencimento", "/api/boletos/cancelar",
+            "/api/backup", "/api/tecnobyte", "/api/imprimir", "/api/impressoras/", "/api/notificacoes/", "/api/remoto/",
+            "/api/consulta-sql", "/api/filtro-sql", "/api/compras/importar/ler", "/api/vendedor-externo/", "/api/layouts/teste")
+ESPERA_FILA_S = 60
 MAX_CORPO_COPIA = 64 * 1024 * 1024  # só terminal autorizado: uma compra ou inventário enorme feito com o servidor desligado
 TEMPO_LIMITE_CONEXAO_S = 15      # corta conexões lentas (ataque slowloris)
 
@@ -111,6 +118,7 @@ class Estado:
         self.sessoes: dict[str, Sessao] = {}
         self.falhas: dict[str, list[float]] = {}
         self.trava = threading.Lock()
+        self.fila = threading.Lock()  # uma gravação por vez: ver SEM_FILA
         self._origens: tuple[float, set[str]] = (0.0, set())
         self._acesso: dict[str, tuple[float, dict]] = {}
         self.ponte = tecnobyte.Ponte(caminho_banco)  # Tecnobyte ao vivo (desligado por padrão)
@@ -272,7 +280,10 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
 
         def _responder(self, codigo: int, corpo: dict | list) -> None:
-            dados = json.dumps(corpo, ensure_ascii=False).encode()
+            try:
+                dados = json.dumps(corpo, ensure_ascii=False, allow_nan=False).encode()
+            except ValueError:  # NaN ou infinito: o app não consegue nem ler a resposta
+                codigo, dados = 400, json.dumps({"erro": entrada.GRANDE}, ensure_ascii=False).encode()
             self.send_response(codigo)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(dados)))
@@ -305,14 +316,10 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 self._responder(413, {"erro": "corpo grande demais"})
                 return None
             try:
-                corpo = json.loads(self.rfile.read(tamanho) or b"{}")
-            except json.JSONDecodeError:
-                self._responder(400, {"erro": "JSON inválido"})
+                return entrada.ler(self.rfile.read(tamanho))
+            except ErroNegocio as e:
+                self._responder(400, {"erro": str(e)})
                 return None
-            if not isinstance(corpo, dict):
-                self._responder(400, {"erro": "o corpo deve ser um objeto JSON"})
-                return None
-            return corpo
 
         def _origem(self) -> str:
             return self.client_address[0]
@@ -494,7 +501,7 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 if dupla:
                     resposta = estado.ponte.gravar(dupla["op"], fazer)
                 else:
-                    with contextlib.closing(conectar(estado.caminho_banco)) as con:
+                    with estado.fila, contextlib.closing(conectar(estado.caminho_banco)) as con:
                         resposta = fazer(con)
                 with contextlib.closing(conectar(estado.caminho_banco)) as con, contextlib.suppress(ErroNegocio, KeyError):
                     copia_terminal.lembrar(con, grupo, do_servidor)
@@ -509,12 +516,12 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 rotas.MUDANCAS[0] += 1
 
         def _atender_rota(self, metodo: str, caminho: str, consulta: str) -> None:
-            entrada = rotas.ROTAS.get((metodo, caminho))
-            if entrada is None:
+            achada = rotas.ROTAS.get((metodo, caminho))
+            if achada is None:
                 if self._autorizar(None):  # rota desconhecida: exige login antes de dizer qualquer coisa
                     self._responder(404, {"erro": "não encontrado"})
                 return
-            permissao, funcao = entrada
+            permissao, funcao = achada
             sessao = self._autorizar(permissao or None)
             if sessao is None:
                 return
@@ -525,7 +532,10 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
             corpo = self._ler_json(MAIORES.get(caminho, MAX_CORPO)) if metodo == "POST" else {}
             if corpo is None:
                 return
-            query = {k: v[0] for k, v in urllib.parse.parse_qs(consulta).items()}
+            try:
+                query = entrada.ler_consulta({k: v[0] for k, v in urllib.parse.parse_qs(consulta).items()})
+            except ErroNegocio as e:
+                return self._responder(400, {"erro": str(e)})
             if caminho.startswith(("/api/vendas", "/api/devolucoes", "/api/imprimir")):
                 self._numero_definitivo(query, corpo)
             ponte = estado.copia_do_tecnobyte(sessao)
@@ -562,6 +572,13 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 if dupla:
                     venda = caminho == "/api/vendas"
                     resposta = estado.ponte.gravar(dupla["op"], fazer, espera=venda, origem_id=corpo.get("origem_id") if venda else None)
+                elif metodo == "POST" and not caminho.startswith(SEM_FILA):
+                    if not estado.fila.acquire(timeout=ESPERA_FILA_S):
+                        return self._responder(503, {"erro": "O servidor está ocupado com outra gravação. Tente de novo em um minuto."})
+                    try:
+                        resposta = fazer(con)
+                    finally:
+                        estado.fila.release()
                 else:
                     resposta = fazer(con)
                 if estado.trava_copia and metodo == "POST":
@@ -572,17 +589,16 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
                 self._responder(*resposta)
                 if metodo == "POST" and not estado.trava_copia and resposta[0] < 300:  # avisos no celular (em outra linha: não atrasa a resposta)
                     notificacoes.depois_da_rota(con, caminho, corpo, resposta[1], sessao.login)
-            except sqlite3.IntegrityError:
+            except sqlite3.IntegrityError as e:
                 con.rollback()
-                self._responder(409, {"erro": "já existe um registro com esse código ou documento"})
+                self._responder(409, {"erro": entrada.explicar(e)})
             except servicos.ErroDuplicado as e:
                 con.rollback()
                 self._responder(409, {"erro": str(e), "sugestao": e.sugestao})
-            except (ErroNegocio, KeyError, ValueError, TypeError) as e:
-                con.rollback()
-                self._responder(400, {"erro": str(e) if not isinstance(e, KeyError) else f"campo obrigatório: {e}"})
             except Exception as e:  # noqa: BLE001 - erro inesperado: desfaz, registra e responde (o terminal não fica esperando)
                 con.rollback()
+                if entrada.erro_de_quem_mandou(e):
+                    return self._responder(400, {"erro": entrada.explicar(e)})
                 with contextlib.suppress(Exception):
                     self._auditar(sessao.login, "erro-interno", f"{metodo} {caminho}: {type(e).__name__}: {e}"[:500])
                 self._responder(500, {"erro": "erro interno no servidor (registrado na auditoria)"})
@@ -623,10 +639,23 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
 
         def do_GET(self):
             if not self._estatico() and not self._manual():
-                self._atender("GET")
+                self._atender_sempre("GET")
 
         def do_POST(self):
-            self._atender("POST")
+            self._atender_sempre("POST")
+
+        def _atender_sempre(self, metodo: str) -> None:
+            """Erro inesperado fora da rota (login, permissão, cópia): responde e anota, em vez de derrubar a conexão calado."""
+            try:
+                self._atender(metodo)
+            except (ConnectionError, TimeoutError):
+                self.close_connection = True
+            except Exception as e:  # noqa: BLE001
+                self.close_connection = True
+                with contextlib.suppress(Exception):
+                    self._auditar("?", "erro-interno", f"{metodo} {self.path.partition('?')[0]}: {type(e).__name__}: {e}"[:500])
+                with contextlib.suppress(Exception):
+                    self._responder(500, {"erro": "erro interno no servidor (registrado na auditoria)"})
 
         def do_OPTIONS(self):  # pré-verificação do navegador para o app de fora
             self.send_response(204 if self.path.startswith("/api/") and self._origem_pwa() else 403)
@@ -670,6 +699,7 @@ def criar_servidor(caminho_banco: str, host: str = "127.0.0.1", porta: int = 808
     class Servidor(ThreadingHTTPServer):
         # no Windows, "reusar endereço" deixa DOIS programas na mesma porta ao mesmo tempo: aqui o segundo é recusado
         allow_reuse_address = os.name != "nt"
+        request_queue_size = 128  # o padrão (5) derrubava a conexão quando vários aparelhos chamavam no mesmo instante
     srv = Servidor((host, porta), Handler)
     srv.estado = estado
     if https:

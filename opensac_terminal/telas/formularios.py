@@ -114,12 +114,7 @@ class JanelaFormularios(Janela):
 
     def __init__(self, app, tipo: str = "promissoria"):
         super().__init__(app, "Recibo, promissória, duplicata e carnê", "820x520")
-        try:
-            self.clientes = app.api.clientes()
-        except ErroApi as e:
-            messagebox.showerror("Documentos", str(e))
-            self.after(0, self.destroy)
-            return
+        self.clientes = app.api.clientes()
         topo = ttk.Frame(self)
         topo.pack(fill="x", padx=12, pady=(22, 6))
         ttk.Label(topo, text="Cliente").pack(side="left")

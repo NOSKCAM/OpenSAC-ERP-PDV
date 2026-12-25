@@ -1,5 +1,6 @@
 """Importação e exportação de cadastros em CSV (clientes e produtos)."""
 import csv
+import io
 from pathlib import Path
 
 from opensac_core import servicos as s
@@ -24,7 +25,12 @@ def importar_produtos(con, origem: Path) -> tuple[int, list[str]]:
     """Importa produtos. Linhas com erro são puladas e listadas no retorno."""
     importados = 0
     erros: list[str] = []
-    with open(origem, newline="", encoding="utf-8") as f:
+    dados = Path(origem).read_bytes()
+    try:
+        texto = dados.decode("utf-8-sig")
+    except UnicodeDecodeError:  # planilha salva pelo Excel em português
+        texto = dados.decode("cp1252", "replace")
+    with io.StringIO(texto, newline="") as f:
         for n, linha in enumerate(csv.DictReader(f, delimiter=";"), start=2):
             try:
                 s.cadastrar_produto(
