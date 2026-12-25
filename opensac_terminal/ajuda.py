@@ -45,8 +45,8 @@ TOPICOS = [
      "chaves": "instalar instalacao setup servidor terminal adm 12345 senha ip fixo programas core vault printcraft fix",
      "blocos": [
          ("h", "Baixar"),
-         ("l", ["Baixe o OpenSAC-Setup.exe na página de versões (a mais nova fica no topo)."]),
-         ("link", "Abrir a página de versões do OpenSAC", "https://github.com/NOSKCAM/OpenSAC-ERP-PDV/releases"),
+         ("l", ["Baixe o OpenSAC-Setup.exe na página do OpenSAC, na parte “Baixar”."]),
+         ("link", "Abrir a página para baixar o OpenSAC", "https://github.com/NOSKCAM/OpenSAC-ERP-PDV#baixar"),
          ("dica", "Se o antivírus ou o Windows bloquear, veja o passo a passo “2. Antivírus e Windows”."),
          ("h", "No computador servidor"),
          ("l", ["Abra o instalador e escolha “Servidor”. Ele instala o OpenSAC Core (guarda os dados e liga sozinho com "
