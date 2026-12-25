@@ -1,0 +1,4 @@
+05941406a90f1334e3ed3b06186f1439749076788050593856aa007f1c40fa85  OpenSAC-Portatil-Setup.exe
+b9a58efc45b25b9bfb359af2c1eab69f11891c9e734638843fdc85978f826e9f  OpenSAC-Setup.exe
+fadd0bceb68427df9af6dd1133557fac19c461e0bccb88177fbc25a589b4076c  Preparar-o-computador.bat
+429b8d4a650e19645cbf353f60b8550b86e15b1069c5fc1a7f909e8c7aaa31ee  OpenSAC-1.0.7.opensac-atualizacao
