@@ -21,12 +21,12 @@ O OpenSAC não emite nota fiscal (NF-e ou NFC-e).
 
 ## Baixar
 
-Versão 1.1.1, para Windows. Clique no nome para baixar:
+Versão 1.1.2, para Windows. Clique no nome para baixar:
 
 - [Preparar-o-computador.bat](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/Preparar-o-computador.bat): rode primeiro, para o antivírus não bloquear.
 - [OpenSAC-Setup.exe](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-Setup.exe): programa completo, para o servidor e os terminais.
 - [OpenSAC-Portatil-Setup.exe](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-Portatil-Setup.exe): só para vender no notebook, fora da loja.
-- [OpenSAC-1.1.1.opensac-atualizacao](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.1.1.opensac-atualizacao): para quem já tem o OpenSAC instalado.
+- [OpenSAC-1.1.2.opensac-atualizacao](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.1.2.opensac-atualizacao): para quem já tem o OpenSAC instalado.
 
 Para instalar e usar é preciso a autorização do titular (veja [Licença](#licença)).
 
