@@ -186,7 +186,7 @@
           const n = p.parcelas || 1;
           for (let k = 1; k <= n; k++) {
             const venc = new Date(); venc.setMonth(venc.getMonth() + k);
-            d.titulos.push({ id: novoId(d.titulos), tipo: "receber", parte: p.cliente_id, parcela: k, valor: r2(p.valor / n), pago: 0, quitado: 0,
+            d.titulos.push({ id: novoId(d.titulos), tipo: "receber", parte: p.cliente_id, parcela: k, valor: k < n ? r2(p.valor / n) : r2(p.valor - r2(p.valor / n) * (n - 1)), pago: 0, quitado: 0,
               vencimento: venc.toISOString().slice(0, 10), juro_mensal: 3, venda_id: venda.id });
           }
         }

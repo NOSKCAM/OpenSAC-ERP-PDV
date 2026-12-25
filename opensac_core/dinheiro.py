@@ -24,10 +24,21 @@ def centavos(valor: float) -> int:
     return n if valor >= 0 else -n
 
 
+def dividir(total: float, partes: int) -> list[float]:
+    """Divide em parcelas; o centavo que sobra vai na última, como no original. Quando isso deixaria a última zerada ou
+    negativa (R$ 1,00 em 200 vezes), espalha os centavos: nenhuma parcela passa de um centavo de diferença."""
+    base = round(total / partes, 2)
+    ultima = round(total - base * (partes - 1), 2)
+    if base > 0 and ultima > 0 or total <= 0:
+        return [base] * (partes - 1) + [ultima]
+    cent, sobra = divmod(round(total * 100), partes)
+    return [(cent + (n < sobra)) / 100 for n in range(partes)]
+
+
 def arred_sql(expr: str) -> str:
     """A mesma conta em SQL, para somar linhas já arredondadas nos relatórios (valores a partir de zero)."""
-    c = f"(({expr}) * 100 + 0.501)"  # 0.001 de centavo de folga: o preço por unidade é guardado com 6 casas
-    return (f"((CAST({c} AS INTEGER) - (CASE WHEN {c} - CAST({c} AS INTEGER) < 0.002 "
+    c = f"(({expr}) * 100 + 0.5004)"  # folga de 0,0004 de centavo (o preço por unidade tem 6 casas); com 0,001, 1,703 kg a 411,33 subia
+    return (f"((CAST({c} AS INTEGER) - (CASE WHEN {c} - CAST({c} AS INTEGER) < 0.0008 "
             f"AND CAST({c} AS INTEGER) % 2 = 1 THEN 1 ELSE 0 END)) / 100.0)")
 
 

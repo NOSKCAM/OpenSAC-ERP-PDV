@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from opensac_core import seguranca
-from opensac_core.dinheiro import arred_sql, arredondar, reais
+from opensac_core.dinheiro import arred_sql, arredondar, dividir, reais
 
 
 class ErroNegocio(Exception):
@@ -1212,9 +1212,9 @@ def gerar_parcelas(con, tipo, origem_id, parte_id, valor_total, parcelas, data_i
         return
     if not 1 <= parcelas <= 200:
         raise ErroNegocio("parcelamento: de 1 a 200 parcelas")
-    base = round(valor_total / parcelas, 2)
-    valores = [base] * parcelas
-    valores[-1] = round(valor_total - base * (parcelas - 1), 2)
+    valores = dividir(valor_total, parcelas)
+    if valor_total > 0 and min(valores) <= 0:
+        raise ErroNegocio(f"parcelas demais: {reais(valor_total)} não dá nem um centavo por parcela em {parcelas} vezes")
     inicio = date.fromisoformat(data_inicial)
     for n, (valor, venc) in enumerate(zip(valores, _vencimentos(con, inicio, parcelas), strict=True), start=1):
         con.execute(

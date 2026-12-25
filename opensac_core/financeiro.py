@@ -6,7 +6,7 @@ juro = valor × (juro_mensal / 100) × dias_de_atraso / 30.
 """
 from datetime import date, timedelta
 
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, dividir, reais
 from opensac_core.servicos import VALOR_MAX, ErroNegocio
 
 MAX_PARCELAS = 200
@@ -96,8 +96,16 @@ def receber_titulo(con, titulo_id: int, valor_recebido: float, data=None, descon
         if restante == "desconto":
             desconto = round(desconto + falta, 2)
             falta = 0.0
-    juro_rec = arredondar(c["juro"] * valor_recebido / total, 2) if total > 0 else 0.0
+    # desconto maior que o valor da conta come também o juro: o juro recebido nunca passa do que entrou
+    juro_rec = arredondar(min(c["juro"], total) * valor_recebido / total, 2) if total > 0 else 0.0
     capital = round(valor_recebido - juro_rec, 2)
+    if falta > 0.005:
+        # como no original: o pagamento abate valor e juro na mesma proporção; o resto do valor continua com a emissão e o
+        # vencimento da conta, e o juro dele segue contando daquele vencimento (nunca juro sobre juro)
+        falta = round(t["valor"] - t["pago"] - desconto - capital, 2)
+        if falta <= 0:
+            raise ErroNegocio(f"com esse desconto só falta juro, e não sobra valor para a conta restante: receba {total:.2f} "
+                              "ou dê a diferença como desconto")
     taxa = t["juro_mensal"] if juro_mensal is None else _taxa(juro_mensal)
     con.execute("UPDATE titulos SET pago = ?, quitado = 1, data_recebimento = ?, desconto = ?, juro_recebido = ?, "
                 "total_recebido = ?, juro_mensal = ?, forma_recebimento = ?, caixa_id = ? WHERE id = ?",
@@ -105,9 +113,6 @@ def receber_titulo(con, titulo_id: int, valor_recebido: float, data=None, descon
                  caixa_id, titulo_id))
     novo = None
     if falta > 0.005:
-        # como no original: o pagamento abate valor e juro na mesma proporção; o resto do valor continua com a emissão e o
-        # vencimento da conta, e o juro dele segue contando daquele vencimento (nunca juro sobre juro)
-        falta = round(t["valor"] - t["pago"] - desconto - capital, 2)
         novo = con.execute(
             "INSERT INTO titulos (tipo, origem_id, parte, parcela, valor, vencimento, documento, emissao, juro_mensal, "
             "observacao, titulo_origem_id, transporte_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -174,9 +179,10 @@ def parcelamento_manual(con, tipo: str, parte_id, valor_total: float, parcelas: 
     if prazo_primeira < 0 or intervalo < 1 and parcelas > 1:
         raise ErroNegocio("prazo e intervalo inválidos")
     base = _dia(data_base)
-    each = round(valor_total / parcelas, 2)
-    valores = [each] * parcelas
-    valores[-1] = round(valor_total - each * (parcelas - 1), 2)
+    valores = dividir(valor_total, parcelas)
+    if not lista:
+        if valor_total > 0 and min(valores) <= 0:
+            raise ErroNegocio(f"parcelas demais: {reais(valor_total)} não dá nem um centavo por parcela em {parcelas} vezes")
     vencs = [base + timedelta(days=prazo_primeira + intervalo * (n - 1)) for n in range(1, parcelas + 1)]
     if lista:  # parcelas acertadas à mão na tela: [(vencimento, valor), ...] — a soma tem de bater com o total
         if len(lista) != parcelas:

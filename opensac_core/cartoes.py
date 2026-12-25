@@ -8,7 +8,7 @@ Estornar a venda apaga as linhas dela.
 from datetime import date, timedelta
 
 from opensac_core import configuracao, tef
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, dividir
 from opensac_core.servicos import ErroNegocio
 
 FORMAS = {"credito": "Cartão de crédito", "debito": "Cartão de débito", "pix": "PIX"}
@@ -45,10 +45,10 @@ def gerar(con, venda_id: int, forma: str, total: float, data: str, parcelas: int
         return 0
     n = max(1, min(int(parcelas or 1), 24)) if forma == "credito" else 1
     pct, primeiro, passo = _taxa_prazo(con, forma, bandeira_id)
-    base = round(total / n, 2)
+    brutos = dividir(total, n)
     inicio = date.fromisoformat(data)
     for i in range(n):
-        bruto = base if i < n - 1 else round(total - base * (n - 1), 2)
+        bruto = brutos[i]
         taxa = arredondar(bruto * pct / 100, 2)
         previsto = (inicio + timedelta(days=primeiro + passo * i if forma == "credito" else primeiro)).isoformat()
         con.execute("INSERT INTO recebiveis_cartao (venda_id, forma, parcela, parcelas, bruto, taxa_operadora, liquido, previsto, "
@@ -237,7 +237,8 @@ def mes_a_mes(con, meses: int = 12) -> list[dict]:
     """Por mês: vendido (pela data da venda) em cada forma, e o que cai (por data prevista): líquido, recebido, pendente."""
     sincronizar(con)
     hoje = date.today()
-    inicio = (hoje.replace(day=1) - timedelta(days=31 * (meses - 1))).replace(day=1).isoformat()
+    ano, mes0 = divmod(hoje.year * 12 + hoje.month - 1 - (meses - 1), 12)  # contar 31 dias por mês trazia um mês a mais
+    inicio = date(ano, mes0 + 1, 1).isoformat()
     por_mes: dict[str, dict] = {}
 
     def linha(m):

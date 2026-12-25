@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
+from opensac_core.dinheiro import dividir
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.opcoes_locais import opcao
 from opensac_terminal.telas.bancario import _iso, _tela
@@ -366,11 +367,11 @@ class DialogoParcelamento(_Dialogo):
         except ValueError:
             messagebox.showerror("Parcelamento", "Confira valor total, parcelas (1 a 200), prazos e data base.", parent=self)
             return
-        cada = round(total / qtd, 2)
+        valores = dividir(total, qtd)
         dia = date.fromisoformat(base)
         self.grade.delete(*self.grade.get_children())
         for n in range(1, qtd + 1):
-            valor = cada if n < qtd else round(total - cada * (qtd - 1), 2)
+            valor = valores[n - 1]
             venc = dia + timedelta(days=prazo + intervalo * (n - 1))
             self.grade.insert("", "end", values=(n, _tela(venc.isoformat()), _dinheiro(valor)))
         self._diferenca()

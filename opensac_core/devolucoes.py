@@ -7,7 +7,7 @@ import json
 from datetime import date
 
 from opensac_core import configuracao
-from opensac_core.dinheiro import arredondar, reais
+from opensac_core.dinheiro import arred_sql, arredondar, reais
 from opensac_core.servicos import ErroNegocio, filtro_de_movimento
 
 
@@ -26,7 +26,7 @@ def itens_devolviveis(con, venda_id: int) -> list[dict]:
     devolvidas = quantidades_devolvidas(con, venda_id)
     linhas = con.execute(
         "SELECT i.produto_id, p.codigo, p.descricao, SUM(i.quantidade) vendida, "
-        "SUM(i.quantidade * i.preco_unitario - i.desconto) / SUM(i.quantidade) preco "
+        f"SUM({arred_sql('i.quantidade * i.preco_unitario')} - i.desconto) / SUM(i.quantidade) preco "
         "FROM itens_venda i JOIN produtos p ON p.id = i.produto_id WHERE i.venda_id = ? "
         "GROUP BY i.produto_id ORDER BY MIN(i.id)", (venda_id,)).fetchall()
     saida = []
@@ -34,7 +34,7 @@ def itens_devolviveis(con, venda_id: int) -> list[dict]:
         volta = devolvidas.get(l["produto_id"], 0)
         saida.append({"produto_id": l["produto_id"], "codigo": l["codigo"], "descricao": l["descricao"],
                       "vendida": l["vendida"], "devolvida": volta, "disponivel": round(l["vendida"] - volta, 4),
-                      "preco": round(l["preco"], 2)})
+                      "preco": round(l["preco"], 6)})  # sem arredondar para centavo: 100 parafusos a 0,095 são 9,50
     return saida
 
 

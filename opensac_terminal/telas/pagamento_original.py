@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from tkinter import messagebox, ttk
 
 from opensac_core import pix
-from opensac_core.dinheiro import arredondar
+from opensac_core.dinheiro import arredondar, dividir
 from opensac_terminal.cliente import ErroApi
 from opensac_terminal.telas.base import (
     COR,
@@ -51,9 +51,7 @@ def calcular_parcelas(total: float, qtd: int, emissao: date, prazo: int, interva
     """Como o original: com Intervalo, 1ª em emissão + prazo inicial e as outras a cada `intervalo` dias corridos;
     com Dia fixo, todo mês no dia escolhido, a 1ª no primeiro desse dia depois do prazo inicial. O centavo que
     sobra vai na última parcela."""
-    base = round(total / qtd, 2)
-    valores = [base] * qtd
-    valores[-1] = round(total - base * (qtd - 1), 2)
+    valores = dividir(total, qtd)
     inicio = emissao + timedelta(days=prazo)
     if dia_fixo:
         primeira = _somar_mes(inicio, 0, dia_fixo)
