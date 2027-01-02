@@ -21,18 +21,18 @@ O OpenSAC não emite nota fiscal (NF-e ou NFC-e).
 
 ## Baixar
 
-Versão 1.2.4. Clique no nome para baixar:
+Versão 1.2.5. Clique no nome para baixar:
 
 **Windows**
 
 - [Preparar-o-computador.bat](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/Preparar-o-computador.bat): rode primeiro, para o antivírus não bloquear.
 - [OpenSAC-Setup.exe](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-Setup.exe): programa completo, para o servidor e os terminais.
 - [OpenSAC-Portatil-Setup.exe](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-Portatil-Setup.exe): só para vender no notebook, fora da loja.
-- [OpenSAC-1.2.4.opensac-atualizacao](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.2.4.opensac-atualizacao): para quem já tem o OpenSAC instalado.
+- [OpenSAC-1.2.5.opensac-atualizacao](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.2.5.opensac-atualizacao): para quem já tem o OpenSAC instalado.
 
 **Linux de 64 bits**
 
-- [OpenSAC-1.2.4-Linux.AppImage](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.2.4-Linux.AppImage): um arquivo só, para qualquer distribuição.
+- [OpenSAC-1.2.5-Linux.AppImage](https://github.com/NOSKCAM/OpenSAC-ERP-PDV/raw/instaladores/OpenSAC-1.2.5-Linux.AppImage): um arquivo só, para qualquer distribuição.
 
 **Programas de apoio** (já vêm no `OpenSAC-Setup.exe`; aqui, para instalar só um deles)
 
