@@ -1,16 +1,18 @@
-# Instaladores do OpenSAC 1.2.4
+# Instaladores do OpenSAC 1.2.5
 
 Antes de instalar, baixe e rode o **Preparar-o-computador.bat**: ele libera o OpenSAC no antivírus (no Defender, sozinho; no Panda e em outros, mostra o passo a passo).
 
 - **OpenSAC-Setup.exe**: programa completo. Escolha servidor ou terminal.
 - **OpenSAC-Portatil-Setup.exe**: só para vender no notebook, fora da loja.
-- **OpenSAC-1.2.4.opensac-atualizacao**: para quem já tem o OpenSAC instalado.
-- **OpenSAC-1.2.4-Linux.AppImage**: para Linux de 64 bits, um arquivo só.
+- **OpenSAC-1.2.5.opensac-atualizacao**: para quem já tem o OpenSAC instalado.
+- **OpenSAC-1.2.5-Linux.AppImage**: para Linux de 64 bits, um arquivo só.
 - **Open-Print-Setup.exe**, **Open-Link-VPN-Setup.exe** e **Open-Remote-Setup.exe**: impressão de PDF, VPN e acesso remoto. Já vêm no OpenSAC-Setup.exe; aqui, para instalar só um deles. Feitos com o SumatraPDF, o NetBird e o RustDesk (veja AVISOS-DE-TERCEIROS.md).
 
 O aplicativo de celular abre em https://opensac.web.app.
 
-Nesta versão: a ligação com o Tecnobyte não para mais quando há uma venda no Pix e outra no cartão em seguida. Na quantidade, o decimal é só com vírgula, como no Tecnobyte (1.330 vira 1330; escreva 1,330). A compra já traz a conversão da última (1 caixa = 10 unidades). Telas novas: chaves Pix, planos do cartão por parcela, romaneio de entrega, conferência de compras e histórico de versões. O banco ganha tabelas e campos novos; nada é apagado.
+Nesta versão: o leitor de código de barras responde na hora e não corta mais o número. No aplicativo, a câmera não trava mais ao dar zoom, e o produto cadastrado no meio de uma contagem de estoque já entra contado. Desconto em porcentagem ou em reais, pagamento de várias contas na mesma janela e venda pendente com o número certo. Vendas, PDV e Compras cabem inteiras em monitor baixo. O instalador fecha o OpenSAC antes de copiar. A estrutura do banco não muda; nada é apagado.
+
+Desde a 1.2.4: a ligação com o Tecnobyte não para mais quando há uma venda no Pix e outra no cartão em seguida. Na quantidade, o decimal é só com vírgula, como no Tecnobyte (1.330 vira 1330; escreva 1,330). A compra já traz a conversão da última (1 caixa = 10 unidades). Telas novas: chaves Pix, planos do cartão por parcela, romaneio de entrega, conferência de compras e histórico de versões. O banco ganha tabelas e campos novos; nada é apagado.
 
 Desde a 1.2.3: o programa inteiro foi revisado, com 11 correções. Boleto recebido e estornado agora entra e sai do banco certo. Conta cancelada não cresce mais ao desfazer uma devolução. O aplicativo não oferece mais produto, cliente e fornecedor inativos e ganhou o cadastro de vendedor.
 
