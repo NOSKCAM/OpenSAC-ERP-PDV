@@ -1,0 +1,11 @@
+# aqui só instaladores e informações: código, chaves, bancos de dados e backups nunca sobem
+*.py
+*.pyc
+*.chave
+*.db*
+*.fdb
+*.bkp
+*.gbk
+*.sqlite*
+github.json
+opensac_*/
